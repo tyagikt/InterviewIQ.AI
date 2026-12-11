@@ -53,11 +53,21 @@ function Auth({ isModel = false }) {
         navigate("/");
       }
     } catch (err) {
-      const msg =
-        err.response?.data?.message ||
-        (err.code === "auth/popup-closed-by-user"
-          ? "Sign-in popup was closed before completion."
-          : "Authentication failed. Please try again.");
+      let msg = err.response?.data?.message;
+      if (!msg) {
+        if (err.code === "auth/popup-closed-by-user") {
+          msg = "Sign-in popup was closed before completion.";
+        } else if (err.code === "auth/unauthorized-domain") {
+          msg =
+            "Domain not authorized in Firebase Console. Add this domain under Authentication → Settings → Authorized domains.";
+        } else if (err.code === "auth/popup-blocked") {
+          msg = "Pop-up was blocked by your browser. Please allow pop-ups and try again.";
+        } else if (err.code) {
+          msg = `Sign-in failed (${err.code}).`;
+        } else {
+          msg = "Authentication failed. Please try again.";
+        }
+      }
       setError(msg);
       dispatch(setUserData(null));
     } finally {
