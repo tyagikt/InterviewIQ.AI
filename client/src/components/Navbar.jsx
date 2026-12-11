@@ -21,7 +21,9 @@ function Navbar() {
   const handleLogout = async () => {
     try {
       await axios.get("/api/auth/logout").catch(() => {});
-      await signOut(auth).catch(() => {});
+      if (auth) {
+        await signOut(auth).catch(() => {});
+      }
     } finally {
       localStorage.removeItem("token");
       dispatch(logoutUser());

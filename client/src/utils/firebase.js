@@ -3,20 +3,33 @@ import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_APIKEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTHDOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECTID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGEBUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGINGSENDERID,
-  appId: import.meta.env.VITE_FIREBASE_APPID,
+  apiKey: import.meta.env.VITE_FIREBASE_APIKEY?.trim(),
+  authDomain: import.meta.env.VITE_FIREBASE_AUTHDOMAIN?.trim(),
+  projectId: import.meta.env.VITE_FIREBASE_PROJECTID?.trim(),
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGEBUCKET?.trim(),
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGINGSENDERID?.trim(),
+  appId: import.meta.env.VITE_FIREBASE_APPID?.trim(),
 };
 
-const app = initializeApp(firebaseConfig);
+export const isFirebaseClientConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
+);
 
-const auth = getAuth(app);
-const storage = getStorage(app);
+let app = null;
+let auth = null;
+let storage = null;
+let provider = null;
 
-const provider = new GoogleAuthProvider();
-provider.setCustomParameters({ prompt: "select_account" });
+if (isFirebaseClientConfigured) {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  storage = getStorage(app);
+  provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+} else {
+  console.warn(
+    "[Firebase] Missing VITE_FIREBASE_* environment variables. Google sign-in is disabled until configured."
+  );
+}
 
 export { app, auth, provider, storage };

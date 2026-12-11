@@ -4,7 +4,7 @@ import { IoSparkles } from "react-icons/io5";
 import { motion } from "framer-motion";
 import { FcGoogle } from "react-icons/fc";
 import { signInWithPopup } from "firebase/auth";
-import { auth, provider } from "../utils/firebase";
+import { auth, isFirebaseClientConfigured, provider } from "../utils/firebase";
 import axios from "../utils/axios";
 import { useDispatch } from "react-redux";
 import { setUserData } from "../redux/userSlice";
@@ -18,6 +18,12 @@ function Auth({ isModel = false }) {
 
   const handleGoogleAuth = async () => {
     if (loading) return;
+    if (!isFirebaseClientConfigured || !auth || !provider) {
+      setError(
+        "Firebase configuration is missing. Add VITE_FIREBASE_* environment variables and redeploy."
+      );
+      return;
+    }
     setError("");
     setLoading(true);
 
