@@ -1,19 +1,22 @@
 import { initializeApp } from "firebase/app";
-import{getAuth, GoogleAuthProvider}from "firebase/auth"
+import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_APIKEY,
-  authDomain: "interviewiq-73b5b.firebaseapp.com",
-  projectId: "interviewiq-73b5b",
-  storageBucket: "interviewiq-73b5b.firebasestorage.app",
-  messagingSenderId: "77429071550",
-  appId: "1:77429071550:web:1886aeb4bd890ac0cbc8ef"
+  authDomain: import.meta.env.VITE_FIREBASE_AUTHDOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECTID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGEBUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGINGSENDERID,
+  appId: import.meta.env.VITE_FIREBASE_APPID,
 };
 
 const app = initializeApp(firebaseConfig);
 
 const auth = getAuth(app);
+const storage = getStorage(app);
 
-const provider = new GoogleAuthProvider()
+const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
 
-export{auth , provider}
+export { app, auth, provider, storage };

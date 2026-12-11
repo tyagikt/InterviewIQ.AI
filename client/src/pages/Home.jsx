@@ -257,8 +257,8 @@ function Home() {
                   },
                   {
                     img: creditImg,
-                    title: "Credits System",
-                    desc: "Unlock premium interview sessions easily."
+                    title: "Free Interviews & Reports",
+                    desc: "Unlimited AI mock interviews and downloadable PDF reports."
                   }
                 ].map((mode, index) => (
                   <motion.div key={index}

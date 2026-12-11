@@ -1,36 +1,57 @@
-import fs from "fs"
+import mongoose from "mongoose";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
-import { askAi } from "../services/openRouter.service.js";
+import { askAi, parseAiJson } from "../services/openRouter.service.js";
+import { uploadResumeToFirebaseStorage } from "../config/firebaseAdmin.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
+
+const clampScore = (val) => {
+  const num = Number(val);
+  if (Number.isNaN(num)) return 0;
+  return Math.max(0, Math.min(10, Math.round(num)));
+};
 
 export const analyzeResume = async (req, res) => {
   try {
     if (!req.file) {
-      return res.status(400).json({ message: "Resume required" });
+      return res.status(400).json({ message: "Resume PDF is required" });
     }
-    const filepath = req.file.path
 
-    const fileBuffer = await fs.promises.readFile(filepath)
-    const uint8Array = new Uint8Array(fileBuffer)
-
+    const uint8Array = new Uint8Array(req.file.buffer);
     const pdf = await pdfjsLib.getDocument({ data: uint8Array }).promise;
 
     let resumeText = "";
-
-    // Extract text from all pages
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
       const content = await page.getTextContent();
-
-      const pageText = content.items.map(item => item.str).join(" ");
+      const pageText = content.items.map((item) => item.str).join(" ");
       resumeText += pageText + "\n";
     }
 
+    resumeText = resumeText.replace(/\s+/g, " ").trim();
 
-    resumeText = resumeText
-      .replace(/\s+/g, " ")
-      .trim();
+    if (!resumeText) {
+      return res.status(400).json({
+        message:
+          "Could not extract readable text from the PDF. Please upload a text-based PDF resume.",
+      });
+    }
+
+    let storageResult = null;
+    try {
+      const uploader = await User.findById(req.userId).select("firebaseUid");
+      const storageOwnerId = uploader?.firebaseUid || req.userId;
+      storageResult = await uploadResumeToFirebaseStorage(
+        req.file.buffer,
+        req.file.originalname,
+        storageOwnerId
+      );
+    } catch (storageError) {
+      console.warn(
+        "[Firebase Storage] Resume upload skipped:",
+        storageError.message
+      );
+    }
 
     const messages = [
       {
@@ -46,95 +67,89 @@ Return strictly JSON:
   "projects": ["project1", "project2"],
   "skills": ["skill1", "skill2"]
 }
-`
+`,
       },
       {
         role: "user",
-        content: resumeText
-      }
+        content: resumeText.slice(0, 12000),
+      },
     ];
 
+    const aiResponse = await askAi(messages);
+    const parsed = parseAiJson(aiResponse);
 
-    const aiResponse = await askAi(messages)
-
-    const parsed = JSON.parse(aiResponse);
-
-    fs.unlinkSync(filepath)
-
-
-    res.json({
-      role: parsed.role,
-      experience: parsed.experience,
-      projects: parsed.projects,
-      skills: parsed.skills,
-      resumeText
+    return res.json({
+      role: typeof parsed.role === "string" ? parsed.role : "",
+      experience: typeof parsed.experience === "string" ? parsed.experience : "",
+      projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+      skills: Array.isArray(parsed.skills) ? parsed.skills : [],
+      resumeText,
+      resumeUrl: storageResult?.downloadUrl || "",
+      resumeStoragePath: storageResult?.storagePath || "",
     });
-
   } catch (error) {
-    console.error(error);
-
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
-
-    return res.status(500).json({ message: error.message });
+    console.error("analyzeResume error:", error);
+    return res
+      .status(error.statusCode || 500)
+      .json({ message: error.message || "Failed to analyze resume" });
   }
 };
 
-
 export const generateQuestion = async (req, res) => {
   try {
-    let { role, experience, mode, resumeText, projects, skills } = req.body
+    let {
+      role,
+      experience,
+      mode,
+      resumeText,
+      resumeUrl,
+      resumeStoragePath,
+      projects,
+      skills,
+    } = req.body;
 
     role = role?.trim();
     experience = experience?.trim();
     mode = mode?.trim();
 
     if (!role || !experience || !mode) {
-      return res.status(400).json({ message: "Role, Experience and Mode are required." })
+      return res
+        .status(400)
+        .json({ message: "Role, Experience and Mode are required." });
     }
 
-    const user = await User.findById(req.userId)
-
-    if (!user) {
-      return res.status(404).json({
-        message: "User not found."
-      });
+    if (!["HR", "Technical"].includes(mode)) {
+      return res
+        .status(400)
+        .json({ message: "Mode must be either 'HR' or 'Technical'." });
     }
 
-    if (user.credits < 50) {
-      return res.status(400).json({
-        message: "Not enough credits. Minimum 50 required."
-      });
+    const existingUser = await User.findById(req.userId);
+    if (!existingUser) {
+      return res.status(404).json({ message: "User not found." });
+    }
+    if (existingUser.isActive === false) {
+      return res
+        .status(403)
+        .json({ message: "Your account has been deactivated." });
     }
 
-    const projectText = Array.isArray(projects) && projects.length
-      ? projects.join(", ")
-      : "None";
-
-    const skillsText = Array.isArray(skills) && skills.length
-      ? skills.join(", ")
-      : "None";
-
-    const safeResume = resumeText?.trim() || "None";
+    const projectText =
+      Array.isArray(projects) && projects.length ? projects.join(", ") : "None";
+    const skillsText =
+      Array.isArray(skills) && skills.length ? skills.join(", ") : "None";
+    const safeResume = resumeText?.trim()?.slice(0, 8000) || "None";
 
     const userPrompt = `
-    Role:${role}
-    Experience:${experience}
-    InterviewMode:${mode}
-    Projects:${projectText}
-    Skills:${skillsText},
-    Resume:${safeResume}
-    `;
-
-    if (!userPrompt.trim()) {
-      return res.status(400).json({
-        message: "Prompt content is empty."
-      });
-    }
+Role: ${role}
+Experience: ${experience}
+InterviewMode: ${mode}
+Projects: ${projectText}
+Skills: ${skillsText}
+Resume: ${safeResume}
+`;
 
     const messages = [
-
       {
         role: "system",
         content: `
@@ -161,101 +176,118 @@ Question 3 → medium
 Question 4 → medium  
 Question 5 → hard  
 
-Make questions based on the candidate’s role, experience,interviewMode, projects, skills, and resume details.
-`
-      }
-      ,
+Make questions based on the candidate's role, experience, interviewMode, projects, skills, and resume details.
+`,
+      },
       {
         role: "user",
-        content: userPrompt
-      }
+        content: userPrompt,
+      },
     ];
 
-
-    const aiResponse = await askAi(messages)
-
-    if (!aiResponse || !aiResponse.trim()) {
-           
-      return res.status(500).json({
-        message: "AI returned empty response."
-      });
-
-    }
+    const aiResponse = await askAi(messages);
 
     const questionsArray = aiResponse
       .split("\n")
-      .map(q => q.trim())
-      .filter(q => q.length > 0)
+      .map((q) => q.replace(/^\s*(?:\d+[.)]|[-*])\s*/, "").trim())
+      .filter((q) => q.length > 0)
       .slice(0, 5);
 
     if (questionsArray.length === 0) {
-      
       return res.status(500).json({
-        message: "AI failed to generate questions."
+        message: "AI failed to generate questions.",
       });
     }
 
-    user.credits -= 50;
-    await user.save();
-
     const interview = await Interview.create({
-      userId: user._id,
+      userId: existingUser._id,
       role,
       experience,
       mode,
-      resumeText: safeResume,
+      resumeText: safeResume === "None" ? "" : safeResume,
+      resumeUrl: typeof resumeUrl === "string" ? resumeUrl : "",
+      resumeStoragePath:
+        typeof resumeStoragePath === "string" ? resumeStoragePath : "",
       questions: questionsArray.map((q, index) => ({
         question: q,
-        difficulty: ["easy", "easy", "medium", "medium", "hard"][index],
-        timeLimit: [60, 60, 90, 90, 120][index],
-      }))
-    })
+        difficulty: ["easy", "easy", "medium", "medium", "hard"][index] || "medium",
+        timeLimit: [60, 60, 90, 90, 120][index] || 90,
+      })),
+    });
 
-    res.json({
+    return res.json({
       interviewId: interview._id,
-      creditsLeft: user.credits,
-      userName: user.name,
-      questions: interview.questions
+      userName: existingUser.name,
+      questions: interview.questions,
     });
   } catch (error) {
-    return res.status(500).json({message:`failed to create interview ${error}`})
+    console.error("generateQuestion error:", error);
+    return res.status(error.statusCode || 500).json({
+      message: error.message || "Failed to create interview",
+    });
   }
-}
-
+};
 
 export const submitAnswer = async (req, res) => {
   try {
-    const { interviewId, questionIndex, answer, timeTaken } = req.body
+    const { interviewId, questionIndex, answer, timeTaken } = req.body;
 
-    const interview = await Interview.findById(interviewId)
-    const question = interview.questions[questionIndex]
+    if (!interviewId || !mongoose.Types.ObjectId.isValid(interviewId)) {
+      return res.status(400).json({ message: "Valid interviewId is required" });
+    }
 
-    // If no answer
-    if (!answer) {
+    const interview = await Interview.findById(interviewId);
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found" });
+    }
+
+    if (interview.userId.toString() !== String(req.userId)) {
+      return res
+        .status(403)
+        .json({ message: "Unauthorized access to this interview" });
+    }
+
+    const idx = Number(questionIndex);
+    if (
+      !Number.isInteger(idx) ||
+      idx < 0 ||
+      idx >= interview.questions.length
+    ) {
+      return res.status(400).json({ message: "Invalid question index" });
+    }
+
+    const question = interview.questions[idx];
+    const trimmedAnswer = typeof answer === "string" ? answer.trim() : "";
+
+    if (!trimmedAnswer) {
       question.score = 0;
+      question.confidence = 0;
+      question.communication = 0;
+      question.correctness = 0;
       question.feedback = "You did not submit an answer.";
       question.answer = "";
 
       await interview.save();
 
       return res.json({
-        feedback: question.feedback
+        feedback: question.feedback,
       });
     }
 
-    // If time exceeded
-    if (timeTaken > question.timeLimit) {
+    if (Number(timeTaken) > question.timeLimit) {
       question.score = 0;
+      question.confidence = 0;
+      question.communication = 0;
+      question.correctness = 0;
       question.feedback = "Time limit exceeded. Answer not evaluated.";
-      question.answer = answer;
+      question.answer = trimmedAnswer;
 
       await interview.save();
 
       return res.json({
-        feedback: question.feedback
+        feedback: question.feedback,
       });
     }
-
 
     const messages = [
       {
@@ -299,47 +331,65 @@ Return ONLY valid JSON in this format:
   "finalScore": number,
   "feedback": "short human feedback"
 }
-`
-      }
-      ,
+`,
+      },
       {
         role: "user",
         content: `
 Question: ${question.question}
-Answer: ${answer}
-`
-      }
+Answer: ${trimmedAnswer.slice(0, 4000)}
+`,
+      },
     ];
 
+    const aiResponse = await askAi(messages);
+    const parsed = parseAiJson(aiResponse);
 
-    const aiResponse = await askAi(messages)
+    const confidence = clampScore(parsed.confidence);
+    const communication = clampScore(parsed.communication);
+    const correctness = clampScore(parsed.correctness);
+    const finalScore = clampScore(
+      parsed.finalScore ?? (confidence + communication + correctness) / 3
+    );
 
+    question.answer = trimmedAnswer;
+    question.confidence = confidence;
+    question.communication = communication;
+    question.correctness = correctness;
+    question.score = finalScore;
+    question.feedback =
+      typeof parsed.feedback === "string" && parsed.feedback.trim()
+        ? parsed.feedback.trim()
+        : "Answer recorded and evaluated.";
 
-    const parsed = JSON.parse(aiResponse);
-
-    question.answer = answer;
-    question.confidence = parsed.confidence;
-    question.communication = parsed.communication;
-    question.correctness = parsed.correctness;
-    question.score = parsed.finalScore;
-    question.feedback = parsed.feedback;
     await interview.save();
 
-
-    return res.status(200).json({feedback :parsed.feedback})
+    return res.status(200).json({ feedback: question.feedback });
   } catch (error) {
-    return res.status(500).json({message:`failed to submit answer ${error}`})
-
+    console.error("submitAnswer error:", error);
+    return res.status(error.statusCode || 500).json({
+      message: error.message || "Failed to submit answer",
+    });
   }
-}
+};
 
-
-export const finishInterview = async (req,res) => {
+export const finishInterview = async (req, res) => {
   try {
-    const {interviewId} = req.body
-    const interview = await Interview.findById(interviewId)
-    if(!interview){
-      return res.status(400).json({message:"failed to find Interview"})
+    const { interviewId } = req.body;
+
+    if (!interviewId || !mongoose.Types.ObjectId.isValid(interviewId)) {
+      return res.status(400).json({ message: "Valid interviewId is required" });
+    }
+
+    const interview = await Interview.findById(interviewId);
+    if (!interview) {
+      return res.status(404).json({ message: "Failed to find Interview" });
+    }
+
+    if (interview.userId.toString() !== String(req.userId)) {
+      return res
+        .status(403)
+        .json({ message: "Unauthorized access to this interview" });
     }
 
     const totalQuestions = interview.questions.length;
@@ -357,19 +407,16 @@ export const finishInterview = async (req,res) => {
     });
 
     const finalScore = totalQuestions
-      ? totalScore / totalQuestions
+      ? Number((totalScore / totalQuestions).toFixed(1))
       : 0;
-
     const avgConfidence = totalQuestions
-      ? totalConfidence / totalQuestions
+      ? Number((totalConfidence / totalQuestions).toFixed(1))
       : 0;
-
     const avgCommunication = totalQuestions
-      ? totalCommunication / totalQuestions
+      ? Number((totalCommunication / totalQuestions).toFixed(1))
       : 0;
-
     const avgCorrectness = totalQuestions
-      ? totalCorrectness / totalQuestions
+      ? Number((totalCorrectness / totalQuestions).toFixed(1))
       : 0;
 
     interview.finalScore = finalScore;
@@ -378,10 +425,10 @@ export const finishInterview = async (req,res) => {
     await interview.save();
 
     return res.status(200).json({
-       finalScore: Number(finalScore.toFixed(1)),
-      confidence: Number(avgConfidence.toFixed(1)),
-      communication: Number(avgCommunication.toFixed(1)),
-      correctness: Number(avgCorrectness.toFixed(1)),
+      finalScore,
+      confidence: avgConfidence,
+      communication: avgCommunication,
+      correctness: avgCorrectness,
       questionWiseScore: interview.questions.map((q) => ({
         question: q.question,
         score: q.score || 0,
@@ -390,34 +437,47 @@ export const finishInterview = async (req,res) => {
         communication: q.communication || 0,
         correctness: q.correctness || 0,
       })),
-    })
+    });
   } catch (error) {
-    return res.status(500).json({message:`failed to finish Interview ${error}`})
+    console.error("finishInterview error:", error);
+    return res
+      .status(500)
+      .json({ message: `Failed to finish Interview: ${error.message}` });
   }
-}
+};
 
-
-export const getMyInterviews = async (req,res) => {
+export const getMyInterviews = async (req, res) => {
   try {
-    const interviews = await Interview.find({userId:req.userId})
-    .sort({ createdAt: -1 })
-    .select("role experience mode finalScore status createdAt");
+    const interviews = await Interview.find({ userId: req.userId })
+      .sort({ createdAt: -1 })
+      .select("role experience mode finalScore status createdAt");
 
-    return res.status(200).json(interviews)
-
+    return res.status(200).json(interviews);
   } catch (error) {
-     return res.status(500).json({message:`failed to find currentUser Interview ${error}`})
+    return res
+      .status(500)
+      .json({ message: `Failed to find user interviews: ${error.message}` });
   }
-}
+};
 
-export const getInterviewReport = async (req,res) => {
+export const getInterviewReport = async (req, res) => {
   try {
-    const interview = await Interview.findById(req.params.id)
+    const { id } = req.params;
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid interview ID" });
+    }
+
+    const interview = await Interview.findById(id);
 
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
     }
 
+    if (interview.userId.toString() !== String(req.userId)) {
+      return res
+        .status(403)
+        .json({ message: "Unauthorized access to this interview report" });
+    }
 
     const totalQuestions = interview.questions.length;
 
@@ -430,31 +490,28 @@ export const getInterviewReport = async (req,res) => {
       totalCommunication += q.communication || 0;
       totalCorrectness += q.correctness || 0;
     });
+
     const avgConfidence = totalQuestions
-      ? totalConfidence / totalQuestions
+      ? Number((totalConfidence / totalQuestions).toFixed(1))
       : 0;
-
     const avgCommunication = totalQuestions
-      ? totalCommunication / totalQuestions
+      ? Number((totalCommunication / totalQuestions).toFixed(1))
       : 0;
-
     const avgCorrectness = totalQuestions
-      ? totalCorrectness / totalQuestions
+      ? Number((totalCorrectness / totalQuestions).toFixed(1))
       : 0;
 
-       return res.json({
-      finalScore: interview.finalScore,
-      confidence: Number(avgConfidence.toFixed(1)),
-      communication: Number(avgCommunication.toFixed(1)),
-      correctness: Number(avgCorrectness.toFixed(1)),
-      questionWiseScore: interview.questions
+    return res.json({
+      finalScore: Number((interview.finalScore || 0).toFixed(1)),
+      confidence: avgConfidence,
+      communication: avgCommunication,
+      correctness: avgCorrectness,
+      questionWiseScore: interview.questions,
+      resumeUrl: interview.resumeUrl || "",
     });
-
   } catch (error) {
-    return res.status(500).json({message:`failed to find currentUser Interview report ${error}`})
+    return res
+      .status(500)
+      .json({ message: `Failed to fetch interview report: ${error.message}` });
   }
-}
-
-
-
-
+};

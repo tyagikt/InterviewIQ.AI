@@ -1,13 +1,12 @@
-import jwt from "jsonwebtoken"
+import jwt from "jsonwebtoken";
 
-const genToken = async (userId) => {
-    try {
-        const token = jwt.sign({userId} , process.env.JWT_SECRET , {expiresIn:"7d"})
-return token
-    } catch (error) {
-        console.log(error)
-    }
+const genToken = (id) => {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret) {
+    throw new Error("JWT_SECRET is not configured in environment variables");
+  }
 
-}
+  return jwt.sign({ id: String(id) }, secret, { expiresIn: "7d" });
+};
 
-export default genToken
+export default genToken;

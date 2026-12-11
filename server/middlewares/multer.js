@@ -1,17 +1,22 @@
 import multer from "multer";
 
-const storage = multer.diskStorage({
-    destination: function(req, file , cb){
-        cb(null , "public")
-    },
-    filename: function(req , file , cb){
-        const filename = Date.now() + "-" + file.originalname;
-        cb(null , filename)
-    }
-})
+const storage = multer.memoryStorage();
 
+const fileFilter = (req, file, cb) => {
+  const isPdfMime = file.mimetype === "application/pdf";
+  const isPdfExt = file.originalname?.toLowerCase().endsWith(".pdf");
+
+  if (isPdfMime || isPdfExt) {
+    cb(null, true);
+  } else {
+    const error = new Error("Only PDF files are allowed.");
+    error.statusCode = 400;
+    cb(error, false);
+  }
+};
 
 export const upload = multer({
-    storage,
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  storage,
+  fileFilter,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
 });
