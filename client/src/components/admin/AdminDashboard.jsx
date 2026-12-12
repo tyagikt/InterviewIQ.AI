@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   BsPeople,
   BsPersonCheck,
@@ -18,35 +18,35 @@ import {
   YAxis,
 } from "recharts";
 import adminAxios from "../../utils/adminAxios";
+import { usePreferences } from "../../context/PreferencesContext";
 
 function AdminDashboard({ darkMode, onNavigateTab }) {
+  const { t, language } = usePreferences();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const fetchDashboard = async () => {
+  const fetchDashboard = useCallback(async () => {
     setError("");
     setLoading(true);
     try {
       const res = await adminAxios.get("/api/admin/dashboard");
       setData(res.data);
     } catch (err) {
-      setError(
-        err.response?.data?.message || "Failed to load dashboard statistics."
-      );
+      setError(err.response?.data?.message || t("admin.dashboardError"));
     } finally {
       setLoading(false);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
     fetchDashboard();
-  }, []);
+  }, [fetchDashboard]);
 
   if (loading) {
     return (
       <div className="py-20 text-center text-sm opacity-70">
-        Loading dashboard metrics...
+        {t("admin.loadingDashboard")}
       </div>
     );
   }
@@ -59,7 +59,7 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
           onClick={fetchDashboard}
           className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium cursor-pointer"
         >
-          Retry
+          {t("common.retry")}
         </button>
       </div>
     );
@@ -77,37 +77,37 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
 
   const cards = [
     {
-      label: "Total Users",
+      label: t("admin.totalUsers"),
       value: stats.totalUsers || 0,
-      sub: "Registered accounts",
+      sub: t("admin.registeredAccounts"),
       icon: BsPeople,
       accent: "text-emerald-600 bg-emerald-500/10",
     },
     {
-      label: "Active Users",
+      label: t("admin.activeUsers"),
       value: stats.activeUsers || 0,
-      sub: "Currently enabled",
+      sub: t("admin.currentlyEnabled"),
       icon: BsPersonCheck,
       accent: "text-blue-600 bg-blue-500/10",
     },
     {
-      label: "Total Interviews",
+      label: t("admin.totalInterviews"),
       value: stats.totalInterviews || 0,
-      sub: "All conducted sessions",
+      sub: t("admin.allSessions"),
       icon: BsFileEarmarkText,
       accent: "text-indigo-600 bg-indigo-500/10",
     },
     {
-      label: "Completed Interviews",
+      label: t("admin.completedInterviews"),
       value: stats.completedInterviews || 0,
-      sub: `${completionRate}% completion rate`,
+      sub: t("admin.completionRate", { rate: completionRate }),
       icon: BsCheckCircle,
       accent: "text-teal-600 bg-teal-500/10",
     },
     {
-      label: "Average Score",
+      label: t("admin.averageScore"),
       value: `${stats.averageScore || 0}/10`,
-      sub: "Across completed sessions",
+      sub: t("admin.acrossCompleted"),
       icon: BsBarChart,
       accent: "text-amber-600 bg-amber-500/10",
     },
@@ -150,7 +150,7 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className={`rounded-2xl border p-5 sm:p-6 shadow-xs ${cardSurface}`}>
           <h2 className="text-base font-semibold mb-4">
-            7-Day Interview Activity
+            {t("admin.activity7d")}
           </h2>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -162,7 +162,7 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
                 <Area
                   type="monotone"
                   dataKey="interviews"
-                  name="Total"
+                  name={t("admin.totalInterviews")}
                   stroke="#10b981"
                   fill="#10b981"
                   fillOpacity={0.2}
@@ -171,7 +171,7 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
                 <Area
                   type="monotone"
                   dataKey="completed"
-                  name="Completed"
+                  name={t("admin.completed")}
                   stroke="#0284c7"
                   fill="#0284c7"
                   fillOpacity={0.15}
@@ -184,7 +184,7 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
 
         <div className={`rounded-2xl border p-5 sm:p-6 shadow-xs ${cardSurface}`}>
           <h2 className="text-base font-semibold mb-4">
-            Interview Modes Breakdown
+            {t("admin.modesBreakdown")}
           </h2>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -195,7 +195,7 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
                 <Tooltip />
                 <Bar
                   dataKey="count"
-                  name="Interviews"
+                  name={t("admin.colInterviews")}
                   fill="#10b981"
                   radius={[6, 6, 0, 0]}
                 />
@@ -209,18 +209,20 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className={`rounded-2xl border p-5 sm:p-6 shadow-xs ${cardSurface}`}>
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-semibold">Recent Registrations</h2>
+            <h2 className="text-base font-semibold">
+              {t("admin.recentRegistrations")}
+            </h2>
             <button
               onClick={() => onNavigateTab("users")}
               className="text-xs font-semibold text-emerald-600 hover:underline cursor-pointer"
             >
-              View All
+              {t("admin.viewAll")}
             </button>
           </div>
 
           {recentUsers.length === 0 ? (
             <p className={`text-sm py-6 text-center ${mutedText}`}>
-              No registered users yet.
+              {t("admin.noUsersYet")}
             </p>
           ) : (
             <div className="space-y-3">
@@ -245,10 +247,14 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
                           : "bg-red-500/15 text-red-500"
                       }`}
                     >
-                      {u.isActive !== false ? "Active" : "Inactive"}
+                      {u.isActive !== false
+                        ? t("admin.active")
+                        : t("admin.inactive")}
                     </span>
                     <p className={`text-[11px] mt-1 ${mutedText}`}>
-                      {new Date(u.createdAt).toLocaleDateString()}
+                      {new Date(u.createdAt).toLocaleDateString(
+                        language === "hi" ? "hi-IN" : "en-US"
+                      )}
                     </p>
                   </div>
                 </div>
@@ -260,19 +266,19 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
         <div className={`rounded-2xl border p-5 sm:p-6 shadow-xs ${cardSurface}`}>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base font-semibold">
-              Recent Interview Activity
+              {t("admin.recentActivity")}
             </h2>
             <button
               onClick={() => onNavigateTab("interviews")}
               className="text-xs font-semibold text-emerald-600 hover:underline cursor-pointer"
             >
-              View All
+              {t("admin.viewAll")}
             </button>
           </div>
 
           {recentInterviews.length === 0 ? (
             <p className={`text-sm py-6 text-center ${mutedText}`}>
-              No interviews conducted yet.
+              {t("admin.noInterviewsYet")}
             </p>
           ) : (
             <div className="space-y-3">
@@ -290,14 +296,18 @@ function AdminDashboard({ darkMode, onNavigateTab }) {
                       {item.role}
                     </p>
                     <p className={`text-xs truncate ${mutedText}`}>
-                      {item.userId?.name || "Unknown User"} • {item.mode}
+                      {item.userId?.name || t("admin.deletedUser")} • {item.mode}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-sm font-bold text-emerald-600">
                       {Number(item.finalScore || 0).toFixed(1)}/10
                     </p>
-                    <p className={`text-[11px] ${mutedText}`}>{item.status}</p>
+                    <p className={`text-[11px] ${mutedText}`}>
+                      {item.status === "completed"
+                        ? t("admin.completed")
+                        : t("admin.incomplete")}
+                    </p>
                   </div>
                 </div>
               ))}

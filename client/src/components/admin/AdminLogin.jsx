@@ -1,9 +1,19 @@
 import React, { useState } from "react";
-import { BsRobot, BsShieldLock, BsEye, BsEyeSlash, BsSun, BsMoon } from "react-icons/bs";
+import {
+  BsRobot,
+  BsShieldLock,
+  BsEye,
+  BsEyeSlash,
+  BsSun,
+  BsMoon,
+  BsLaptop,
+} from "react-icons/bs";
 import { Link } from "react-router-dom";
 import adminAxios, { setAdminCsrfToken } from "../../utils/adminAxios";
+import { usePreferences } from "../../context/PreferencesContext";
 
-function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
+function AdminLogin({ onSuccess, darkMode, themeMode = "light", onToggleTheme }) {
+  const { language, setLanguage, t } = usePreferences();
   const [adminId, setAdminId] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -24,14 +34,14 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
       setAdminCsrfToken(res.data?.csrfToken);
       onSuccess(res.data.admin);
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Invalid admin credentials or server unavailable."
-      );
+      setError(err.response?.data?.message || t("admin.loginError"));
     } finally {
       setLoading(false);
     }
   };
+
+  const ThemeIcon =
+    themeMode === "dark" ? BsMoon : themeMode === "system" ? BsLaptop : BsSun;
 
   return (
     <div
@@ -41,18 +51,32 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
           : "bg-[#f3f3f3] text-slate-900"
       }`}
     >
-      <button
-        type="button"
-        onClick={onToggleTheme}
-        aria-label="Toggle theme"
-        className={`fixed top-5 right-5 p-3 rounded-full border shadow-sm transition cursor-pointer ${
-          darkMode
-            ? "bg-slate-900 border-slate-700 text-amber-400 hover:bg-slate-800"
-            : "bg-white border-gray-200 text-slate-700 hover:bg-gray-50"
-        }`}
-      >
-        {darkMode ? <BsSun size={18} /> : <BsMoon size={18} />}
-      </button>
+      <div className="fixed top-5 right-5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setLanguage(language === "en" ? "hi" : "en")}
+          className={`px-3 py-2.5 rounded-full border text-xs font-semibold shadow-sm transition cursor-pointer ${
+            darkMode
+              ? "bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800"
+              : "bg-white border-gray-200 text-slate-700 hover:bg-gray-50"
+          }`}
+        >
+          {language === "en" ? "हिन्दी" : "EN"}
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={t("nav.themeToggle", { mode: themeMode })}
+          className={`p-3 rounded-full border shadow-sm transition cursor-pointer ${
+            darkMode
+              ? "bg-slate-900 border-slate-700 text-amber-400 hover:bg-slate-800"
+              : "bg-white border-gray-200 text-slate-700 hover:bg-gray-50"
+          }`}
+        >
+          <ThemeIcon size={18} />
+        </button>
+      </div>
 
       <div
         className={`w-full max-w-md rounded-3xl border shadow-2xl p-8 sm:p-10 transition-colors ${
@@ -66,7 +90,7 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
             <BsRobot size={20} />
           </div>
           <span className="font-bold text-lg tracking-tight">
-            InterviewIQ.AI
+            {t("brand.name")}
           </span>
         </div>
 
@@ -79,17 +103,19 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
             }`}
           >
             <BsShieldLock size={13} />
-            Private Administrator Access
+            {t("admin.privateAccess")}
           </span>
         </div>
 
-        <h1 className="text-2xl font-bold text-center mb-2">Admin Sign In</h1>
+        <h1 className="text-2xl font-bold text-center mb-2">
+          {t("admin.signInTitle")}
+        </h1>
         <p
           className={`text-sm text-center mb-7 ${
             darkMode ? "text-slate-400" : "text-gray-500"
           }`}
         >
-          Authorized personnel only. Sessions are secured with HTTP-only cookies.
+          {t("admin.signInSub")}
         </p>
 
         {error && (
@@ -106,7 +132,7 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
                 darkMode ? "text-slate-400" : "text-gray-600"
               }`}
             >
-              Admin ID
+              {t("admin.adminId")}
             </label>
             <input
               id="adminId"
@@ -115,7 +141,7 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
               required
               value={adminId}
               onChange={(e) => setAdminId(e.target.value)}
-              placeholder="Enter admin ID"
+              placeholder={t("admin.adminIdPlaceholder")}
               className={`w-full px-4 py-3 rounded-xl border outline-none transition focus:ring-2 focus:ring-emerald-500 ${
                 darkMode
                   ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500"
@@ -131,7 +157,7 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
                 darkMode ? "text-slate-400" : "text-gray-600"
               }`}
             >
-              Password
+              {t("admin.password")}
             </label>
             <div className="relative">
               <input
@@ -141,7 +167,7 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter admin password"
+                placeholder={t("admin.passwordPlaceholder")}
                 className={`w-full px-4 py-3 pr-11 rounded-xl border outline-none transition focus:ring-2 focus:ring-emerald-500 ${
                   darkMode
                     ? "bg-slate-800 border-slate-700 text-white placeholder-slate-500"
@@ -151,7 +177,7 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label="Toggle password visibility"
                 className={`absolute right-3 top-1/2 -translate-y-1/2 p-1.5 cursor-pointer ${
                   darkMode
                     ? "text-slate-400 hover:text-slate-200"
@@ -168,7 +194,7 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
             disabled={loading || !adminId.trim() || !password}
             className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md transition disabled:opacity-50 cursor-pointer"
           >
-            {loading ? "Authenticating..." : "Sign In to Admin Panel"}
+            {loading ? t("admin.authenticating") : t("admin.signInBtn")}
           </button>
         </form>
 
@@ -179,7 +205,7 @@ function AdminLogin({ onSuccess, darkMode, onToggleTheme }) {
               darkMode ? "text-slate-400" : "text-gray-500"
             }`}
           >
-            Return to InterviewIQ.AI
+            {t("admin.returnSite")}
           </Link>
         </div>
       </div>

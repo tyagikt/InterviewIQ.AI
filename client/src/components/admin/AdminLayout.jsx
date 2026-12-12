@@ -6,32 +6,40 @@ import {
   BsFileEarmarkText,
   BsSun,
   BsMoon,
+  BsLaptop,
   BsList,
   BsX,
 } from "react-icons/bs";
 import { HiOutlineLogout } from "react-icons/hi";
-
-const NAV_ITEMS = [
-  { id: "overview", label: "Overview", icon: BsGrid1X2 },
-  { id: "users", label: "Users", icon: BsPeople },
-  { id: "interviews", label: "Interviews", icon: BsFileEarmarkText },
-];
+import { usePreferences } from "../../context/PreferencesContext";
 
 function AdminLayout({
   admin,
   activeTab,
   onSelectTab,
   darkMode,
+  themeMode = "light",
   onToggleTheme,
   onLogout,
   children,
 }) {
+  const { language, setLanguage, t } = usePreferences();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const navItems = [
+    { id: "overview", label: t("admin.navOverview"), icon: BsGrid1X2 },
+    { id: "users", label: t("admin.navUsers"), icon: BsPeople },
+    { id: "interviews", label: t("admin.navInterviews"), icon: BsFileEarmarkText },
+  ];
 
   const handleNavClick = (tabId) => {
     onSelectTab(tabId);
     setMobileOpen(false);
   };
+
+  const ThemeIcon =
+    themeMode === "dark" ? BsMoon : themeMode === "system" ? BsLaptop : BsSun;
+  const themeLabel = t(`nav.${themeMode}`);
 
   const sidebarContent = (
     <div className="flex flex-col h-full">
@@ -41,27 +49,27 @@ function AdminLayout({
             <BsRobot size={18} />
           </div>
           <div>
-            <p className="font-bold text-sm leading-tight">InterviewIQ.AI</p>
+            <p className="font-bold text-sm leading-tight">{t("brand.name")}</p>
             <p
               className={`text-[11px] font-medium ${
                 darkMode ? "text-emerald-400" : "text-emerald-600"
               }`}
             >
-              Admin Console
+              {t("admin.portalTag")}
             </p>
           </div>
         </div>
         <button
           onClick={() => setMobileOpen(false)}
           className="lg:hidden p-1.5 rounded-lg hover:bg-gray-500/10 cursor-pointer"
-          aria-label="Close navigation"
+          aria-label={t("common.close")}
         >
           <BsX size={22} />
         </button>
       </div>
 
       <nav className="flex-1 px-4 py-6 space-y-1.5">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
@@ -93,7 +101,9 @@ function AdminLayout({
             darkMode ? "bg-slate-800/80" : "bg-gray-50"
           }`}
         >
-          <p className="text-xs font-semibold truncate">{admin?.name || "Administrator"}</p>
+          <p className="text-xs font-semibold truncate">
+            {admin?.name || "Administrator"}
+          </p>
           <p
             className={`text-xs truncate ${
               darkMode ? "text-slate-400" : "text-gray-500"
@@ -108,7 +118,7 @@ function AdminLayout({
           className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-500/10 transition cursor-pointer"
         >
           <HiOutlineLogout size={17} />
-          Logout
+          {t("admin.logout")}
         </button>
       </div>
     </div>
@@ -174,21 +184,35 @@ function AdminLayout({
               <BsList size={20} />
             </button>
             <h1 className="text-lg sm:text-xl font-bold capitalize">
-              {NAV_ITEMS.find((i) => i.id === activeTab)?.label || "Overview"}
+              {navItems.find((i) => i.id === activeTab)?.label ||
+                t("admin.navOverview")}
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setLanguage(language === "en" ? "hi" : "en")}
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                darkMode
+                  ? "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700"
+                  : "bg-gray-50 border-gray-200 text-slate-700 hover:bg-gray-100"
+              }`}
+            >
+              {language === "en" ? "हिन्दी" : "EN"}
+            </button>
+
             <button
               onClick={onToggleTheme}
-              aria-label="Toggle theme"
-              className={`p-2.5 rounded-xl border transition cursor-pointer ${
+              aria-label={t("nav.themeToggle", { mode: themeLabel })}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium transition cursor-pointer ${
                 darkMode
                   ? "bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700"
                   : "bg-gray-50 border-gray-200 text-slate-700 hover:bg-gray-100"
               }`}
             >
-              {darkMode ? <BsSun size={17} /> : <BsMoon size={17} />}
+              <ThemeIcon size={15} />
+              <span className="hidden sm:inline">{themeLabel}</span>
             </button>
           </div>
         </header>

@@ -5,27 +5,33 @@ import Auth from "./pages/Auth";
 import axios, { API_BASE_URL } from "./utils/axios";
 import { useDispatch, useSelector } from "react-redux";
 import { setAuthLoading, setUserData } from "./redux/userSlice";
+import { usePreferences } from "./context/PreferencesContext";
 
 const InterviewPage = lazy(() => import("./pages/InterviewPage"));
 const InterviewHistory = lazy(() => import("./pages/InterviewHistory"));
 const InterviewReport = lazy(() => import("./pages/InterviewReport"));
+const Settings = lazy(() => import("./pages/Settings"));
 const AdminPortal = lazy(() => import("./pages/admin/AdminPortal"));
 
 export const ServerUrl = API_BASE_URL;
 
-function PageLoader({ text = "Loading..." }) {
+function PageLoader({ text }) {
+  const { t } = usePreferences();
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f3f3f3]">
-      <p className="text-gray-500 text-lg">{text}</p>
+    <div className="min-h-screen flex items-center justify-center bg-[#f3f3f3] dark:bg-slate-950 transition-colors">
+      <p className="text-gray-500 dark:text-slate-400 text-lg">
+        {text || t("common.loading")}
+      </p>
     </div>
   );
 }
 
 function ProtectedRoute({ children }) {
   const { userData, authLoading } = useSelector((state) => state.user);
+  const { t } = usePreferences();
 
   if (authLoading) {
-    return <PageLoader text="Checking session..." />;
+    return <PageLoader text={t("common.checkingSession")} />;
   }
 
   if (!userData) {
@@ -64,6 +70,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/auth" element={<Auth />} />
+        <Route path="/settings" element={<Settings />} />
         <Route
           path="/interview"
           element={

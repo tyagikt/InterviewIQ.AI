@@ -8,23 +8,14 @@ import AdminLayout from "../../components/admin/AdminLayout";
 import AdminDashboard from "../../components/admin/AdminDashboard";
 import AdminUsers from "../../components/admin/AdminUsers";
 import AdminInterviews from "../../components/admin/AdminInterviews";
+import { usePreferences } from "../../context/PreferencesContext";
 
 function AdminPortal() {
+  const { isDark, themeMode, cycleThemeMode, t } = usePreferences();
   const [admin, setAdmin] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
   const [interviewUserFilter, setInterviewUserFilter] = useState(null);
-  const [darkMode, setDarkMode] = useState(() => {
-    return localStorage.getItem("interviewiq_admin_theme") === "dark";
-  });
-
-  const toggleTheme = () => {
-    setDarkMode((prev) => {
-      const next = !prev;
-      localStorage.setItem("interviewiq_admin_theme", next ? "dark" : "light");
-      return next;
-    });
-  };
 
   useEffect(() => {
     const verifySession = async () => {
@@ -60,10 +51,10 @@ function AdminPortal() {
     return (
       <div
         className={`min-h-screen flex items-center justify-center ${
-          darkMode ? "bg-slate-950 text-slate-300" : "bg-[#f3f3f3] text-gray-600"
+          isDark ? "bg-slate-950 text-slate-300" : "bg-[#f3f3f3] text-gray-600"
         }`}
       >
-        Verifying admin session...
+        {t("admin.verifyingSession")}
       </div>
     );
   }
@@ -72,8 +63,9 @@ function AdminPortal() {
     return (
       <AdminLogin
         onSuccess={(loggedInAdmin) => setAdmin(loggedInAdmin)}
-        darkMode={darkMode}
-        onToggleTheme={toggleTheme}
+        darkMode={isDark}
+        themeMode={themeMode}
+        onToggleTheme={cycleThemeMode}
       />
     );
   }
@@ -83,19 +75,20 @@ function AdminPortal() {
       admin={admin}
       activeTab={activeTab}
       onSelectTab={(tab) => setActiveTab(tab)}
-      darkMode={darkMode}
-      onToggleTheme={toggleTheme}
+      darkMode={isDark}
+      themeMode={themeMode}
+      onToggleTheme={cycleThemeMode}
       onLogout={handleLogout}
     >
       {activeTab === "overview" && (
         <AdminDashboard
-          darkMode={darkMode}
+          darkMode={isDark}
           onNavigateTab={(tab) => setActiveTab(tab)}
         />
       )}
       {activeTab === "users" && (
         <AdminUsers
-          darkMode={darkMode}
+          darkMode={isDark}
           onInspectUserInterviews={(user) => {
             setInterviewUserFilter(user);
             setActiveTab("interviews");
@@ -104,7 +97,7 @@ function AdminPortal() {
       )}
       {activeTab === "interviews" && (
         <AdminInterviews
-          darkMode={darkMode}
+          darkMode={isDark}
           initialUserFilter={interviewUserFilter}
           onClearUserFilter={() => setInterviewUserFilter(null)}
         />

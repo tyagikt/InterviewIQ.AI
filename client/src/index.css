@@ -1,1 +1,13 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    font-family: "Inter", "Noto Sans Devanagari", system-ui, -apple-system,
+      "Segoe UI", Roboto, sans-serif;
+  }
+
+  body {
+    @apply bg-[#f3f3f3] text-gray-900 dark:bg-slate-950 dark:text-slate-100 antialiased transition-colors duration-200;
+  }
+}

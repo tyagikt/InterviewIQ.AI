@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { BsSearch, BsEye, BsX, BsBoxArrowUpRight } from "react-icons/bs";
 import adminAxios from "../../utils/adminAxios";
+import { usePreferences } from "../../context/PreferencesContext";
 
 function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
+  const { t, language } = usePreferences();
   const [interviews, setInterviews] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [search, setSearch] = useState("");
@@ -36,11 +38,11 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
       setInterviews(res.data.interviews || []);
       setPagination(res.data.pagination || { page: 1, totalPages: 1, total: 0 });
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to load interviews.");
+      setError(err.response?.data?.message || t("admin.loadingInterviews"));
     } finally {
       setLoading(false);
     }
-  }, [search, mode, status, fromDate, toDate, initialUserFilter, page]);
+  }, [search, mode, status, fromDate, toDate, initialUserFilter, page, t]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -57,9 +59,7 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
       setReportModal(res.data);
     } catch (err) {
       setReportModal(null);
-      setError(
-        err.response?.data?.message || "Failed to load interview report."
-      );
+      setError(err.response?.data?.message || t("admin.loadingReport"));
     } finally {
       setReportLoading(false);
     }
@@ -87,7 +87,7 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
                 setPage(1);
                 setSearch(e.target.value);
               }}
-              placeholder="Search role, candidate name or email..."
+              placeholder={t("admin.searchInterviews")}
               className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-emerald-500 ${inputSurface}`}
             />
           </div>
@@ -100,9 +100,9 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
             }}
             className={`px-3 py-2.5 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-emerald-500 ${inputSurface}`}
           >
-            <option value="all">All Modes</option>
-            <option value="Technical">Technical</option>
-            <option value="HR">HR</option>
+            <option value="all">{t("admin.allModes")}</option>
+            <option value="Technical">{t("admin.technical")}</option>
+            <option value="HR">{t("admin.hr")}</option>
           </select>
 
           <select
@@ -113,19 +113,21 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
             }}
             className={`px-3 py-2.5 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-emerald-500 ${inputSurface}`}
           >
-            <option value="all">All Status</option>
-            <option value="completed">Completed</option>
-            <option value="Incompleted">Incomplete</option>
+            <option value="all">{t("admin.allStatus")}</option>
+            <option value="completed">{t("admin.completed")}</option>
+            <option value="Incompleted">{t("admin.incomplete")}</option>
           </select>
 
           <div className="flex items-center justify-end text-xs font-medium">
-            <span className={muted}>{pagination.total} interviews</span>
+            <span className={muted}>
+              {t("admin.interviewsCount", { count: pagination.total })}
+            </span>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <div className="flex items-center gap-2 text-xs">
-            <span className={muted}>From:</span>
+            <span className={muted}>{t("admin.from")}</span>
             <input
               type="date"
               value={fromDate}
@@ -137,7 +139,7 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
             />
           </div>
           <div className="flex items-center gap-2 text-xs">
-            <span className={muted}>To:</span>
+            <span className={muted}>{t("admin.to")}</span>
             <input
               type="date"
               value={toDate}
@@ -158,13 +160,13 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
               }}
               className="text-xs text-emerald-600 hover:underline cursor-pointer"
             >
-              Clear dates
+              {t("admin.clearDates")}
             </button>
           )}
 
           {initialUserFilter && (
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 text-xs font-semibold">
-              User: {initialUserFilter.name}
+              {t("admin.userChip", { name: initialUserFilter.name })}
               <button
                 onClick={() => {
                   setPage(1);
@@ -197,26 +199,26 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
               }`}
             >
               <tr>
-                <th className="px-5 py-3.5">Candidate</th>
-                <th className="px-5 py-3.5">Role & Experience</th>
-                <th className="px-5 py-3.5">Mode</th>
-                <th className="px-5 py-3.5">Score</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5">Date</th>
-                <th className="px-5 py-3.5 text-right">Report</th>
+                <th className="px-5 py-3.5">{t("admin.colCandidate")}</th>
+                <th className="px-5 py-3.5">{t("admin.colRoleExp")}</th>
+                <th className="px-5 py-3.5">{t("admin.colMode")}</th>
+                <th className="px-5 py-3.5">{t("admin.colScore")}</th>
+                <th className="px-5 py-3.5">{t("admin.colStatus")}</th>
+                <th className="px-5 py-3.5">{t("admin.colDate")}</th>
+                <th className="px-5 py-3.5 text-right">{t("admin.colReport")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-inherit">
               {loading ? (
                 <tr>
                   <td colSpan={7} className={`px-5 py-10 text-center ${muted}`}>
-                    Loading interviews...
+                    {t("admin.loadingInterviews")}
                   </td>
                 </tr>
               ) : interviews.length === 0 ? (
                 <tr>
                   <td colSpan={7} className={`px-5 py-10 text-center ${muted}`}>
-                    No interviews found for the selected filters.
+                    {t("admin.noInterviewsMatch")}
                   </td>
                 </tr>
               ) : (
@@ -229,7 +231,7 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
                   >
                     <td className="px-5 py-4">
                       <p className="font-semibold">
-                        {item.user?.name || "Deleted User"}
+                        {item.user?.name || t("admin.deletedUser")}
                       </p>
                       <p className={`text-xs ${muted}`}>
                         {item.user?.email || "—"}
@@ -251,11 +253,15 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
                             : "bg-amber-500/15 text-amber-600"
                         }`}
                       >
-                        {item.status}
+                        {item.status === "completed"
+                          ? t("admin.completed")
+                          : t("admin.incomplete")}
                       </span>
                     </td>
                     <td className={`px-5 py-4 text-xs ${muted}`}>
-                      {new Date(item.createdAt).toLocaleDateString()}
+                      {new Date(item.createdAt).toLocaleDateString(
+                        language === "hi" ? "hi-IN" : "en-US"
+                      )}
                     </td>
                     <td className="px-5 py-4 text-right">
                       <button
@@ -263,7 +269,7 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                       >
                         <BsEye size={13} />
-                        Inspect
+                        {t("admin.inspect")}
                       </button>
                     </td>
                   </tr>
@@ -276,7 +282,10 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
         {pagination.totalPages > 1 && (
           <div className="flex items-center justify-between px-5 py-3 border-t border-inherit text-xs">
             <span className={muted}>
-              Page {pagination.page} of {pagination.totalPages}
+              {t("admin.pageOf", {
+                page: pagination.page,
+                total: pagination.totalPages,
+              })}
             </span>
             <div className="flex gap-2">
               <button
@@ -284,14 +293,14 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
                 onClick={() => setPage((p) => p - 1)}
                 className="px-3 py-1.5 rounded-lg border border-inherit disabled:opacity-40 cursor-pointer"
               >
-                Prev
+                {t("admin.prev")}
               </button>
               <button
                 disabled={page >= pagination.totalPages}
                 onClick={() => setPage((p) => p + 1)}
                 className="px-3 py-1.5 rounded-lg border border-inherit disabled:opacity-40 cursor-pointer"
               >
-                Next
+                {t("admin.next")}
               </button>
             </div>
           </div>
@@ -306,7 +315,7 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
           >
             <div className="flex items-center justify-between mb-5">
               <div>
-                <h3 className="text-lg font-bold">Interview Report</h3>
+                <h3 className="text-lg font-bold">{t("admin.reportModalTitle")}</h3>
                 {!reportModal.loading && (
                   <p className={`text-xs ${muted}`}>
                     {reportModal.user?.name} ({reportModal.user?.email}) •{" "}
@@ -324,19 +333,25 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
 
             {reportLoading || reportModal.loading ? (
               <p className={`py-10 text-center text-sm ${muted}`}>
-                Loading interview report...
+                {t("admin.loadingReport")}
               </p>
             ) : (
               <div className="space-y-6">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {[
-                    { label: "Final Score", val: `${reportModal.finalScore}/10` },
-                    { label: "Confidence", val: `${reportModal.confidence}/10` },
+                    { label: t("admin.colScore"), val: `${reportModal.finalScore}/10` },
                     {
-                      label: "Communication",
+                      label: t("report.confidence"),
+                      val: `${reportModal.confidence}/10`,
+                    },
+                    {
+                      label: t("report.communication"),
                       val: `${reportModal.communication}/10`,
                     },
-                    { label: "Correctness", val: `${reportModal.correctness}/10` },
+                    {
+                      label: t("report.correctness"),
+                      val: `${reportModal.correctness}/10`,
+                    },
                   ].map((m) => (
                     <div
                       key={m.label}
@@ -361,7 +376,7 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-600 hover:underline"
                   >
-                    Open Uploaded Resume PDF <BsBoxArrowUpRight size={12} />
+                    {t("admin.openResume")} <BsBoxArrowUpRight size={12} />
                   </a>
                 )}
 
@@ -384,12 +399,16 @@ function AdminInterviews({ darkMode, initialUserFilter, onClearUserFilter }) {
                         </span>
                       </div>
                       <p className={`text-xs ${muted}`}>
-                        <span className="font-semibold">Answer:</span>{" "}
-                        {q.answer || "No answer submitted."}
+                        <span className="font-semibold">
+                          {t("admin.answerLabel")}
+                        </span>{" "}
+                        {q.answer || t("admin.noAnswerSubmitted")}
                       </p>
                       <p className="text-xs text-emerald-600">
-                        <span className="font-semibold">Feedback:</span>{" "}
-                        {q.feedback || "No feedback recorded."}
+                        <span className="font-semibold">
+                          {t("admin.feedbackLabel")}
+                        </span>{" "}
+                        {q.feedback || t("admin.noFeedbackRecorded")}
                       </p>
                     </div>
                   ))}

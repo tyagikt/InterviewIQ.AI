@@ -9,19 +9,19 @@ import axios from "../utils/axios";
 import { useDispatch } from "react-redux";
 import { setUserData } from "../redux/userSlice";
 import { useNavigate } from "react-router-dom";
+import { usePreferences } from "../context/PreferencesContext";
 
 function Auth({ isModel = false }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { t } = usePreferences();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const handleGoogleAuth = async () => {
     if (loading) return;
     if (!isFirebaseClientConfigured || !auth || !provider) {
-      setError(
-        "Firebase configuration is missing. Add VITE_FIREBASE_* environment variables and redeploy."
-      );
+      setError(t("auth.missingFirebaseConfig"));
       return;
     }
     setError("");
@@ -56,16 +56,15 @@ function Auth({ isModel = false }) {
       let msg = err.response?.data?.message;
       if (!msg) {
         if (err.code === "auth/popup-closed-by-user") {
-          msg = "Sign-in popup was closed before completion.";
+          msg = t("auth.popupClosed");
         } else if (err.code === "auth/unauthorized-domain") {
-          msg =
-            "Domain not authorized in Firebase Console. Add this domain under Authentication → Settings → Authorized domains.";
+          msg = t("auth.unauthorizedDomain");
         } else if (err.code === "auth/popup-blocked") {
-          msg = "Pop-up was blocked by your browser. Please allow pop-ups and try again.";
+          msg = t("auth.popupBlocked");
         } else if (err.code) {
-          msg = `Sign-in failed (${err.code}).`;
+          msg = t("auth.signInCodeError", { code: err.code });
         } else {
-          msg = "Authentication failed. Please try again.";
+          msg = t("auth.genericError");
         }
       }
       setError(msg);
@@ -78,8 +77,12 @@ function Auth({ isModel = false }) {
   return (
     <div
       className={`
-      w-full 
-      ${isModel ? "py-4" : "min-h-screen bg-[#f3f3f3] flex items-center justify-center px-6 py-20"}
+      w-full
+      ${
+        isModel
+          ? "py-4"
+          : "min-h-screen bg-[#f3f3f3] dark:bg-slate-950 flex items-center justify-center px-6 py-20 transition-colors"
+      }
     `}
     >
       <motion.div
@@ -87,33 +90,32 @@ function Auth({ isModel = false }) {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6 }}
         className={`
-        w-full 
+        w-full
         ${isModel ? "max-w-md p-8 rounded-3xl" : "max-w-lg p-12 rounded-[32px]"}
-        bg-white shadow-2xl border border-gray-200
+        bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 shadow-2xl border border-gray-200 dark:border-slate-800 transition-colors
       `}
       >
         <div className="flex items-center justify-center gap-3 mb-6">
-          <div className="bg-black text-white p-2 rounded-lg">
+          <div className="bg-black dark:bg-emerald-600 text-white p-2 rounded-lg">
             <BsRobot size={18} />
           </div>
-          <h2 className="font-semibold text-lg">InterviewIQ.AI</h2>
+          <h2 className="font-semibold text-lg">{t("brand.name")}</h2>
         </div>
 
         <h1 className="text-2xl md:text-3xl font-semibold text-center leading-snug mb-4">
-          Continue with{" "}
-          <span className="bg-green-100 text-green-600 px-3 py-1 rounded-full inline-flex items-center gap-2">
+          {t("auth.continueWith")}{" "}
+          <span className="bg-green-100 dark:bg-emerald-950/70 text-green-600 dark:text-emerald-400 px-3 py-1 rounded-full inline-flex items-center gap-2">
             <IoSparkles size={16} />
-            AI Smart Interview
+            {t("auth.smartBadge")}
           </span>
         </h1>
 
-        <p className="text-gray-500 text-center text-sm md:text-base leading-relaxed mb-8">
-          Sign in to start AI-powered mock interviews, track your progress, and
-          unlock detailed performance insights.
+        <p className="text-gray-500 dark:text-slate-400 text-center text-sm md:text-base leading-relaxed mb-8">
+          {t("auth.subtitle")}
         </p>
 
         {error && (
-          <div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 text-center">
+          <div className="mb-4 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 px-4 py-3 text-sm text-red-700 dark:text-red-400 text-center">
             {error}
           </div>
         )}
@@ -123,10 +125,10 @@ function Auth({ isModel = false }) {
           disabled={loading}
           whileHover={{ opacity: 0.9, scale: 1.03 }}
           whileTap={{ opacity: 1, scale: 0.98 }}
-          className="w-full flex items-center justify-center gap-3 py-3 bg-black text-white rounded-full shadow-md disabled:opacity-60 cursor-pointer"
+          className="w-full flex items-center justify-center gap-3 py-3 bg-black dark:bg-emerald-600 text-white rounded-full shadow-md disabled:opacity-60 cursor-pointer"
         >
           <FcGoogle size={20} />
-          {loading ? "Signing in..." : "Continue with Google"}
+          {loading ? t("auth.signingIn") : t("auth.googleBtn")}
         </motion.button>
       </motion.div>
     </div>

@@ -101,6 +101,7 @@ export const generateQuestion = async (req, res) => {
       role,
       experience,
       mode,
+      language,
       resumeText,
       resumeUrl,
       resumeStoragePath,
@@ -111,6 +112,7 @@ export const generateQuestion = async (req, res) => {
     role = role?.trim();
     experience = experience?.trim();
     mode = mode?.trim();
+    language = language === "hi" ? "hi" : "en";
 
     if (!role || !experience || !mode) {
       return res
@@ -149,13 +151,18 @@ Skills: ${skillsText}
 Resume: ${safeResume}
 `;
 
+    const languageInstruction =
+      language === "hi"
+        ? "Speak in natural, conversational Hindi (Devanagari script). You may keep standard technical terms (such as API, React, Database) in English letters or simple Hindi where natural."
+        : "Speak in simple, natural English as if you are directly talking to the candidate.";
+
     const messages = [
       {
         role: "system",
         content: `
 You are a real human interviewer conducting a professional interview.
 
-Speak in simple, natural English as if you are directly talking to the candidate.
+${languageInstruction}
 
 Generate exactly 5 interview questions.
 
@@ -204,6 +211,7 @@ Make questions based on the candidate's role, experience, interviewMode, project
       role,
       experience,
       mode,
+      language,
       resumeText: safeResume === "None" ? "" : safeResume,
       resumeUrl: typeof resumeUrl === "string" ? resumeUrl : "",
       resumeStoragePath:
@@ -257,6 +265,7 @@ export const submitAnswer = async (req, res) => {
     }
 
     const question = interview.questions[idx];
+    const isHindi = (req.body?.language || interview.language) === "hi";
     const trimmedAnswer = typeof answer === "string" ? answer.trim() : "";
 
     if (!trimmedAnswer) {
@@ -264,7 +273,9 @@ export const submitAnswer = async (req, res) => {
       question.confidence = 0;
       question.communication = 0;
       question.correctness = 0;
-      question.feedback = "You did not submit an answer.";
+      question.feedback = isHindi
+        ? "आपने कोई उत्तर सबमिट नहीं किया।"
+        : "You did not submit an answer.";
       question.answer = "";
 
       await interview.save();
@@ -279,7 +290,9 @@ export const submitAnswer = async (req, res) => {
       question.confidence = 0;
       question.communication = 0;
       question.correctness = 0;
-      question.feedback = "Time limit exceeded. Answer not evaluated.";
+      question.feedback = isHindi
+        ? "समय सीमा समाप्त हो गई। उत्तर का मूल्यांकन नहीं किया गया।"
+        : "Time limit exceeded. Answer not evaluated.";
       question.answer = trimmedAnswer;
 
       await interview.save();
@@ -288,6 +301,10 @@ export const submitAnswer = async (req, res) => {
         feedback: question.feedback,
       });
     }
+
+    const feedbackLanguageRule = isHindi
+      ? "- Write the feedback strictly in natural, polite Hindi (Devanagari script)."
+      : "- Write natural human feedback in English.";
 
     const messages = [
       {
@@ -314,7 +331,7 @@ Calculate:
 finalScore = average of confidence, communication, and correctness (rounded to nearest whole number).
 
 Feedback Rules:
-- Write natural human feedback.
+${feedbackLanguageRule}
 - 10 to 15 words only.
 - Sound like real interview feedback.
 - Can suggest improvement if needed.
@@ -508,6 +525,7 @@ export const getInterviewReport = async (req, res) => {
       correctness: avgCorrectness,
       questionWiseScore: interview.questions,
       resumeUrl: interview.resumeUrl || "",
+      language: interview.language || "en",
     });
   } catch (error) {
     return res
