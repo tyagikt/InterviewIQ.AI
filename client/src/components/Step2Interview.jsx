@@ -2,37 +2,35 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import maleVideo from "../assets/videos/male-ai.mp4";
 import femaleVideo from "../assets/videos/female-ai.mp4";
 import Timer from "./Timer";
+import VoicePlayer from "./VoicePlayer";
 import { motion } from "framer-motion";
 import { FaMicrophone, FaMicrophoneSlash } from "react-icons/fa";
-import {
-  BsArrowRight,
-  BsPlayFill,
-  BsPauseFill,
-  BsStopFill,
-  BsVolumeUp,
-  BsVolumeMute,
-} from "react-icons/bs";
+import { BsArrowRight } from "react-icons/bs";
 import axios from "../utils/axios";
 import { usePreferences } from "../context/PreferencesContext";
 import {
+  checkMicrophonePermission,
   createSpeechRecognizer,
   detectTextLanguage,
+  globalVoiceEngine,
   inferVoiceGender,
   isSpeechRecognitionSupported,
-  isSpeechSynthesisSupported,
-  pickVoiceForLanguage,
   resolveSpeechInputLang,
-  speakTextUtterance,
+  useVoicePlayerState,
 } from "../utils/voiceService";
 
 function Step2Interview({ interviewData, onFinish }) {
   const {
     language: uiLanguage,
     voiceEnabled,
+    autoPlayVoice,
     voiceMuted,
-    setVoiceMuted,
     voiceRate,
-    setVoiceRate,
+    voiceVolume,
+    voiceLanguagePreference,
+    hinglishNeuralVoice,
+    hindiNeuralVoice,
+    englishNeuralVoice,
     englishVoiceURI,
     hindiVoiceURI,
     speechInputMode,
@@ -51,12 +49,12 @@ function Step2Interview({ interviewData, onFinish }) {
   const [isMicOn, setIsMicOn] = useState(true);
   const [micActive, setMicActive] = useState(false);
   const [micNotice, setMicNotice] = useState("");
+  const [interimText, setInterimText] = useState("");
   const recognitionRef = useRef(null);
 
-  const ttsSupported = isSpeechSynthesisSupported();
   const sttSupported = isSpeechRecognitionSupported();
-
-  const [speechState, setSpeechState] = useState("idle"); // idle | playing | paused
+  const playerState = useVoicePlayerState();
+  const speechState = playerState.status;
   const [lastSpokenText, setLastSpokenText] = useState("");
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -64,7 +62,6 @@ function Step2Interview({ interviewData, onFinish }) {
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   const [timeLeft, setTimeLeft] = useState(questions[0]?.timeLimit || 60);
-  const [voicesReady, setVoicesReady] = useState(!ttsSupported);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
   const [voiceGender, setVoiceGender] = useState("female");
@@ -73,37 +70,42 @@ function Step2Interview({ interviewData, onFinish }) {
   const videoRef = useRef(null);
   const isMicOnRef = useRef(isMicOn);
   const speechStateRef = useRef(speechState);
+  const suppressAutoSpeakRef = useRef(false);
+
   isMicOnRef.current = isMicOn;
   speechStateRef.current = speechState;
 
   const currentQuestion = questions[currentIndex];
+  const isHinglishInterview =
+    interviewLang === "hinglish" || voiceLanguagePreference === "hinglish";
 
+  // Sync avatar video gender and playback smoothly with the voice engine
   useEffect(() => {
-    if (!ttsSupported) return undefined;
+    if (playerState.voiceUsed) {
+      setVoiceGender(inferVoiceGender(playerState.voiceUsed));
+    } else {
+      const preferredVoice =
+        interviewLang === "en" ? englishNeuralVoice : hinglishNeuralVoice;
+      setVoiceGender(inferVoiceGender(preferredVoice));
+    }
 
-    const updateVoiceMeta = () => {
-      const voice = pickVoiceForLanguage(interviewLang, {
-        englishVoiceURI,
-        hindiVoiceURI,
-      });
-      if (voice) {
-        setVoiceGender(inferVoiceGender(voice));
-        setVoicesReady(true);
+    if (playerState.status === "playing") {
+      videoRef.current?.play().catch(() => {});
+    } else if (playerState.status === "paused") {
+      videoRef.current?.pause();
+    } else if (playerState.status === "idle" || playerState.status === "error") {
+      if (videoRef.current) {
+        videoRef.current.pause();
+        videoRef.current.currentTime = 0;
       }
-    };
-
-    updateVoiceMeta();
-    window.speechSynthesis.onvoiceschanged = updateVoiceMeta;
-
-    const fallbackTimer = setTimeout(() => {
-      setVoicesReady(true);
-    }, 600);
-
-    return () => {
-      clearTimeout(fallbackTimer);
-      window.speechSynthesis.onvoiceschanged = null;
-    };
-  }, [ttsSupported, interviewLang, englishVoiceURI, hindiVoiceURI]);
+    }
+  }, [
+    playerState.status,
+    playerState.voiceUsed,
+    interviewLang,
+    englishNeuralVoice,
+    hinglishNeuralVoice,
+  ]);
 
   const videoSource = voiceGender === "male" ? maleVideo : femaleVideo;
 
@@ -115,13 +117,27 @@ function Step2Interview({ interviewData, onFinish }) {
         // ignore
       }
     }
+    setInterimText("");
     setMicActive(false);
   }, []);
 
-  const startMic = useCallback(() => {
-    if (!sttSupported || !recognitionRef.current || speechStateRef.current === "playing") {
+  const startMic = useCallback(async () => {
+    if (
+      !sttSupported ||
+      !recognitionRef.current ||
+      speechStateRef.current === "playing" ||
+      speechStateRef.current === "loading"
+    ) {
       return;
     }
+
+    const perm = await checkMicrophonePermission();
+    if (perm === "denied") {
+      setMicNotice(t("voice.micPermissionDenied"));
+      setMicActive(false);
+      return;
+    }
+
     try {
       recognitionRef.current.lang = resolveSpeechInputLang(
         speechInputMode,
@@ -129,17 +145,16 @@ function Step2Interview({ interviewData, onFinish }) {
       );
       recognitionRef.current.start();
     } catch {
-      // ignore already started
+      // ignore if already running
     }
-  }, [sttSupported, speechInputMode, interviewLang]);
+  }, [sttSupported, speechInputMode, interviewLang, t]);
 
-  // Setup or re-configure speech recognizer when mic language changes
+  // Configure smart speech recognition with live interim feedback & auto-recovery
   useEffect(() => {
     if (!sttSupported) return undefined;
 
     if (recognitionRef.current) {
       try {
-        recognitionRef.current.stop();
         recognitionRef.current.abort();
       } catch {
         // ignore
@@ -149,19 +164,35 @@ function Step2Interview({ interviewData, onFinish }) {
     const recognizer = createSpeechRecognizer({
       lang: resolveSpeechInputLang(speechInputMode, interviewLang),
       continuous: true,
-      interimResults: false,
+      interimResults: true,
+      autoRestart: true,
       onStart: () => {
         setMicActive(true);
         setMicNotice("");
       },
-      onResult: (transcript) => {
-        setAnswer((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      onInterim: (live) => {
+        setInterimText(live);
       },
-      onError: (errorKey) => {
-        setMicNotice(t(errorKey));
-        setMicActive(false);
+      onResult: (transcript) => {
+        setInterimText("");
+        setAnswer((prev) => (prev ? `${prev.trim()} ${transcript}` : transcript));
+      },
+      onError: (errorKey, code) => {
+        setInterimText("");
+        if (code !== "no-speech") {
+          setMicNotice(t(errorKey));
+        }
+        if (
+          code === "not-allowed" ||
+          code === "service-not-allowed" ||
+          code === "audio-capture"
+        ) {
+          setMicActive(false);
+          setIsMicOn(false);
+        }
       },
       onEnd: () => {
+        setInterimText("");
         setMicActive(false);
       },
     });
@@ -170,7 +201,6 @@ function Step2Interview({ interviewData, onFinish }) {
 
     return () => {
       try {
-        recognizer?.stop();
         recognizer?.abort();
       } catch {
         // ignore
@@ -179,72 +209,61 @@ function Step2Interview({ interviewData, onFinish }) {
   }, [sttSupported, speechInputMode, interviewLang, t]);
 
   const speakText = useCallback(
-    async (text) => {
-      if (!text) return;
+    async (text, { manual = false } = {}) => {
+      if (!text) return { skipped: true };
       setLastSpokenText(text);
       setSubtitle(text);
 
       const detectedLang = detectTextLanguage(text, interviewLang);
-      const selectedVoice = pickVoiceForLanguage(detectedLang, {
-        englishVoiceURI,
-        hindiVoiceURI,
-      });
-      if (selectedVoice) {
-        setVoiceGender(inferVoiceGender(selectedVoice));
+      const shouldSpeak =
+        manual || (voiceEnabled && autoPlayVoice && !voiceMuted);
+
+      if (!shouldSpeak) {
+        await new Promise((r) => setTimeout(r, 700));
+        return { skipped: true };
       }
 
-      if (!ttsSupported || !voiceEnabled || voiceMuted) {
-        await new Promise((r) => setTimeout(r, 900));
-        setSubtitle("");
-        return;
-      }
-
-      await speakTextUtterance({
+      stopMic();
+      const result = await globalVoiceEngine.play({
         text,
         lang: detectedLang,
         preferences: {
-          voiceEnabled,
-          voiceMuted,
+          ignoreDisabled: manual,
+          voiceEnabled: manual ? true : voiceEnabled,
+          voiceMuted: manual ? false : voiceMuted,
           voiceRate,
+          voiceVolume,
+          voiceLanguagePreference,
+          hinglishNeuralVoice,
+          hindiNeuralVoice,
+          englishNeuralVoice,
           englishVoiceURI,
           hindiVoiceURI,
         },
-        onStart: () => {
-          setSpeechState("playing");
-          stopMic();
-          videoRef.current?.play().catch(() => {});
-        },
-        onPause: () => {
-          setSpeechState("paused");
-          videoRef.current?.pause();
-        },
-        onResume: () => {
-          setSpeechState("playing");
-          videoRef.current?.play().catch(() => {});
-        },
-        onEnd: () => {
-          if (videoRef.current) {
-            videoRef.current.pause();
-            videoRef.current.currentTime = 0;
-          }
-          setSpeechState("idle");
-          if (isMicOnRef.current) {
-            startMic();
-          }
-          setTimeout(() => {
-            setSubtitle("");
-          }, 300);
+        callbacks: {
+          onEnd: ({ stopped }) => {
+            if (!stopped && isMicOnRef.current) {
+              startMic();
+            }
+          },
         },
       });
+
+      return result;
     },
     [
       interviewLang,
-      englishVoiceURI,
-      hindiVoiceURI,
-      ttsSupported,
       voiceEnabled,
+      autoPlayVoice,
       voiceMuted,
       voiceRate,
+      voiceVolume,
+      voiceLanguagePreference,
+      hinglishNeuralVoice,
+      hindiNeuralVoice,
+      englishNeuralVoice,
+      englishVoiceURI,
+      hindiVoiceURI,
       stopMic,
       startMic,
     ]
@@ -255,36 +274,67 @@ function Step2Interview({ interviewData, onFinish }) {
   const currentQuestionRef = useRef(currentQuestion);
   const questionsLengthRef = useRef(questions.length);
   const userNameRef = useRef(userName);
+  const isHinglishRef = useRef(isHinglishInterview);
+
   speakTextRef.current = speakText;
   startMicRef.current = startMic;
   currentQuestionRef.current = currentQuestion;
   questionsLengthRef.current = questions.length;
   userNameRef.current = userName;
+  isHinglishRef.current = isHinglishInterview;
 
   useEffect(() => {
-    if (!voicesReady) return undefined;
-
     let cancelled = false;
     const runIntro = async () => {
       if (isIntroPhase) {
-        await speakTextRef.current(
-          t("interview.intro1", { name: userNameRef.current })
+        const intro1Key = isHinglishRef.current
+          ? "interview.intro1Hinglish"
+          : "interview.intro1";
+        const intro2Key = isHinglishRef.current
+          ? "interview.intro2Hinglish"
+          : "interview.intro2";
+
+        const r1 = await speakTextRef.current(
+          t(intro1Key, { name: userNameRef.current })
         );
         if (cancelled) return;
-        await speakTextRef.current(t("interview.intro2"));
+        if (r1?.stopped) {
+          suppressAutoSpeakRef.current = true;
+          setIsIntroPhase(false);
+          return;
+        }
+
+        const r2 = await speakTextRef.current(t(intro2Key));
         if (cancelled) return;
+        if (r2?.stopped) {
+          suppressAutoSpeakRef.current = true;
+        }
         setIsIntroPhase(false);
       } else if (currentQuestionRef.current) {
-        await new Promise((r) => setTimeout(r, 600));
+        setSubtitle(currentQuestionRef.current.question);
+        setLastSpokenText(currentQuestionRef.current.question);
+
+        if (suppressAutoSpeakRef.current) {
+          suppressAutoSpeakRef.current = false;
+          if (isMicOnRef.current) {
+            startMicRef.current();
+          }
+          return;
+        }
+
+        await new Promise((r) => setTimeout(r, 350));
         if (cancelled) return;
 
         if (currentIndex === questionsLengthRef.current - 1) {
-          await speakTextRef.current(t("interview.hardIntro"));
-          if (cancelled) return;
+          const hardKey = isHinglishRef.current
+            ? "interview.hardIntroHinglish"
+            : "interview.hardIntro";
+          const rHard = await speakTextRef.current(t(hardKey));
+          if (cancelled || rHard?.stopped) return;
         }
 
-        await speakTextRef.current(currentQuestionRef.current.question);
-        if (!cancelled && isMicOnRef.current) {
+        const rQ = await speakTextRef.current(currentQuestionRef.current.question);
+        if (!cancelled && !rQ?.stopped && isMicOnRef.current) {
           startMicRef.current();
         }
       }
@@ -294,7 +344,7 @@ function Step2Interview({ interviewData, onFinish }) {
     return () => {
       cancelled = true;
     };
-  }, [voicesReady, isIntroPhase, currentIndex, t]);
+  }, [isIntroPhase, currentIndex, t]);
 
   useEffect(() => {
     if (isIntroPhase || !currentQuestion) return undefined;
@@ -329,47 +379,8 @@ function Step2Interview({ interviewData, onFinish }) {
     }
   };
 
-  // Voice output Play / Pause / Resume / Stop handlers
-  const handleReplayOrResume = () => {
-    if (!ttsSupported) return;
-    if (speechState === "paused") {
-      window.speechSynthesis.resume();
-      setSpeechState("playing");
-      videoRef.current?.play().catch(() => {});
-      return;
-    }
-    const textToSpeak =
-      feedback || currentQuestion?.question || lastSpokenText;
-    if (textToSpeak) {
-      speakText(textToSpeak);
-    }
-  };
-
-  const handlePauseSpeech = () => {
-    if (!ttsSupported || speechState !== "playing") return;
-    window.speechSynthesis.pause();
-    setSpeechState("paused");
-    videoRef.current?.pause();
-  };
-
-  const handleStopSpeech = () => {
-    if (!ttsSupported) return;
-    window.speechSynthesis.cancel();
-    if (videoRef.current) {
-      videoRef.current.pause();
-      videoRef.current.currentTime = 0;
-    }
-    setSpeechState("idle");
-    setSubtitle("");
-  };
-
-  const toggleMute = () => {
-    const nextMuted = !voiceMuted;
-    setVoiceMuted(nextMuted);
-    if (nextMuted && ttsSupported) {
-      handleStopSpeech();
-    }
-  };
+  const activeTextForPlayer =
+    feedback || currentQuestion?.question || lastSpokenText || subtitle;
 
   const submitAnswer = useCallback(async () => {
     if (isSubmitting || !currentQuestion) return;
@@ -409,7 +420,7 @@ function Step2Interview({ interviewData, onFinish }) {
   const finishInterview = async () => {
     if (isFinishing) return;
     stopMic();
-    handleStopSpeech();
+    globalVoiceEngine.stop();
     setIsMicOn(false);
     setError("");
     setIsFinishing(true);
@@ -426,13 +437,17 @@ function Step2Interview({ interviewData, onFinish }) {
     setAnswer("");
     setFeedback("");
     setError("");
+    setInterimText("");
 
     if (currentIndex + 1 >= questions.length) {
       finishInterview();
       return;
     }
 
-    await speakText(t("interview.nextTransition"));
+    const nextKey = isHinglishInterview
+      ? "interview.nextTransitionHinglish"
+      : "interview.nextTransition";
+    await speakText(t(nextKey));
     setCurrentIndex((prev) => prev + 1);
   };
 
@@ -448,20 +463,19 @@ function Step2Interview({ interviewData, onFinish }) {
     return () => {
       if (recognitionRef.current) {
         try {
-          recognitionRef.current.stop();
           recognitionRef.current.abort();
         } catch {
           // ignore
         }
       }
-      window.speechSynthesis?.cancel();
+      globalVoiceEngine.stop();
     };
   }, []);
 
   return (
     <div className="min-h-screen bg-linear-to-br from-emerald-50 via-white to-teal-100 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 flex items-center justify-center p-4 sm:p-6 transition-colors">
       <div className="w-full max-w-350 min-h-[80vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-gray-200 dark:border-slate-800 flex flex-col lg:flex-row overflow-hidden transition-colors">
-        {/* Video & Controls Section */}
+        {/* Video & Voice Player Section */}
         <div className="w-full lg:w-[36%] bg-white dark:bg-slate-900 flex flex-col items-center p-6 space-y-5 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-slate-800">
           <div className="w-full max-w-md rounded-2xl overflow-hidden shadow-xl">
             <video
@@ -475,7 +489,6 @@ function Step2Interview({ interviewData, onFinish }) {
             />
           </div>
 
-          {/* Subtitle */}
           {subtitle && (
             <div className="w-full max-w-md bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl p-4 shadow-sm">
               <p className="text-gray-700 dark:text-slate-200 text-sm sm:text-base font-medium text-center leading-relaxed">
@@ -484,91 +497,19 @@ function Step2Interview({ interviewData, onFinish }) {
             </div>
           )}
 
-          {/* Voice Playback Controls */}
-          <div className="w-full max-w-md bg-gray-50 dark:bg-slate-800/70 border border-gray-200 dark:border-slate-700 rounded-2xl p-4 space-y-3">
-            {!ttsSupported ? (
-              <p className="text-xs text-amber-600 dark:text-amber-400">
-                {t("voice.ttsNotSupported")}
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleReplayOrResume}
-                      disabled={!voiceEnabled || voiceMuted}
-                      title={speechState === "paused" ? t("voice.resume") : t("voice.play")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                    >
-                      <BsPlayFill size={15} />
-                      {speechState === "paused" ? t("voice.resume") : t("voice.play")}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handlePauseSpeech}
-                      disabled={speechState !== "playing"}
-                      title={t("voice.pause")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                    >
-                      <BsPauseFill size={14} />
-                      {t("voice.pause")}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleStopSpeech}
-                      disabled={speechState === "idle"}
-                      title={t("voice.stop")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                    >
-                      <BsStopFill size={14} />
-                      {t("voice.stop")}
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={toggleMute}
-                    aria-label={voiceMuted ? t("voice.unmute") : t("voice.mute")}
-                    title={voiceMuted ? t("voice.unmute") : t("voice.mute")}
-                    className={`p-2 rounded-lg border transition cursor-pointer ${
-                      voiceMuted
-                        ? "bg-red-500/10 border-red-500/30 text-red-500"
-                        : "border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200"
-                    }`}
-                  >
-                    {voiceMuted ? <BsVolumeMute size={16} /> : <BsVolumeUp size={16} />}
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 text-xs text-gray-600 dark:text-slate-300">
-                  <span>
-                    {t("voice.speed")}: {voiceRate.toFixed(2)}x
-                  </span>
-                  <select
-                    value={String(voiceRate)}
-                    onChange={(e) => setVoiceRate(parseFloat(e.target.value))}
-                    aria-label={t("voice.speed")}
-                    className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs outline-none"
-                  >
-                    <option value="0.75">0.75x</option>
-                    <option value="0.95">0.95x</option>
-                    <option value="1">1.0x</option>
-                    <option value="1.15">1.15x</option>
-                    <option value="1.25">1.25x</option>
-                    <option value="1.5">1.5x</option>
-                  </select>
-                </div>
-
-                {(!voiceEnabled || voiceMuted) && (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                    {voiceMuted ? t("voice.mutedBadge") : t("voice.voiceDisabledNotice")}
-                  </p>
-                )}
-              </>
-            )}
+          {/* Natural Hinglish Voice Player */}
+          <div className="w-full max-w-md">
+            <VoicePlayer
+              text={activeTextForPlayer}
+              lang={interviewLang}
+              onPlayRequested={() => {
+                if (speechState === "paused") {
+                  globalVoiceEngine.resume();
+                } else if (activeTextForPlayer) {
+                  speakText(activeTextForPlayer, { manual: true });
+                }
+              }}
+            />
           </div>
 
           {/* Timer Area */}
@@ -580,6 +521,8 @@ function Step2Interview({ interviewData, onFinish }) {
               <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                 {speechState === "playing"
                   ? t("interview.aiSpeaking")
+                  : speechState === "loading" || speechState === "retrying"
+                  ? t("voice.statusLoading")
                   : speechState === "paused"
                   ? t("interview.aiPaused")
                   : t("interview.ready")}
@@ -619,7 +562,7 @@ function Step2Interview({ interviewData, onFinish }) {
           </div>
         </div>
 
-        {/* Text & Answer Section */}
+        {/* Text & Smart Answer Section */}
         <div className="flex-1 flex flex-col p-4 sm:p-6 md:p-8 relative">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 className="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400">
@@ -637,8 +580,8 @@ function Step2Interview({ interviewData, onFinish }) {
                   className="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-800 dark:text-slate-100 outline-none"
                 >
                   <option value="auto">{t("common.auto")}</option>
-                  <option value="en-IN">{t("common.english")}</option>
                   <option value="hi-IN">{t("common.hindi")}</option>
+                  <option value="en-IN">{t("common.english")}</option>
                 </select>
               </div>
             )}
@@ -685,6 +628,14 @@ function Step2Interview({ interviewData, onFinish }) {
             className="flex-1 min-h-[160px] bg-gray-100 dark:bg-slate-800 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 transition text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 disabled:opacity-60"
           />
 
+          {/* Live Speech Recognition Interim Preview */}
+          {micActive && interimText && (
+            <div className="mt-2 px-3 py-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-900/60 text-xs text-emerald-700 dark:text-emerald-300">
+              <span className="font-semibold">{t("voice.liveHeard")}:</span>{" "}
+              <span className="italic">{interimText}</span>
+            </div>
+          )}
+
           {!feedback ? (
             <div className="flex items-center gap-4 mt-6">
               {sttSupported && (
@@ -695,7 +646,7 @@ function Step2Interview({ interviewData, onFinish }) {
                   title={micActive ? t("voice.listening") : t("voice.micStart")}
                   className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-full text-white shadow-lg cursor-pointer transition ${
                     isMicOn && micActive
-                      ? "bg-emerald-600 ring-4 ring-emerald-500/30"
+                      ? "bg-emerald-600 ring-4 ring-emerald-500/30 animate-pulse"
                       : isMicOn
                       ? "bg-black dark:bg-slate-700"
                       : "bg-red-600"

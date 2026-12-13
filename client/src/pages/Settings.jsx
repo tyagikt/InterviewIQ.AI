@@ -8,22 +8,23 @@ import {
   BsLaptop,
   BsVolumeUp,
   BsVolumeMute,
-  BsPlayFill,
-  BsPauseFill,
-  BsStopFill,
   BsMic,
   BsMicMute,
   BsCheckCircle,
 } from "react-icons/bs";
 import Navbar from "../components/Navbar";
+import VoicePlayer from "../components/VoicePlayer";
 import { usePreferences } from "../context/PreferencesContext";
+import axios from "../utils/axios";
 import {
+  DEFAULT_NEURAL_VOICES,
+  checkMicrophonePermission,
   createSpeechRecognizer,
   getCategorizedVoices,
+  globalVoiceEngine,
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
   resolveSpeechInputLang,
-  speakTextUtterance,
 } from "../utils/voiceService";
 
 function Settings() {
@@ -35,10 +36,22 @@ function Settings() {
     setThemeMode,
     voiceEnabled,
     setVoiceEnabled,
+    autoPlayVoice,
+    setAutoPlayVoice,
     voiceMuted,
     setVoiceMuted,
     voiceRate,
     setVoiceRate,
+    voiceVolume,
+    setVoiceVolume,
+    voiceLanguagePreference,
+    setVoiceLanguagePreference,
+    hinglishNeuralVoice,
+    setHinglishNeuralVoice,
+    hindiNeuralVoice,
+    setHindiNeuralVoice,
+    englishNeuralVoice,
+    setEnglishNeuralVoice,
     englishVoiceURI,
     setEnglishVoiceURI,
     hindiVoiceURI,
@@ -48,9 +61,19 @@ function Settings() {
     t,
   } = usePreferences();
 
-  const [voices, setVoices] = useState({ all: [], english: [], hindi: [] });
-  const [playbackState, setPlaybackState] = useState("idle"); // idle | playing | paused
-  const [testText, setTestText] = useState("");
+  const [browserVoices, setBrowserVoices] = useState({
+    all: [],
+    english: [],
+    hindi: [],
+  });
+  const [neuralCatalog, setNeuralCatalog] = useState(DEFAULT_NEURAL_VOICES);
+  const [sampleText, setSampleText] = useState(
+    () =>
+      "Hello, आप कैसे हो? Main aapki help kar sakta hoon. Aaj hum is topic ko detail mein samjhenge."
+  );
+
+  const [testMicText, setTestMicText] = useState("");
+  const [interimMicText, setInterimMicText] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [micError, setMicError] = useState("");
   const recognitionRef = useRef(null);
@@ -59,21 +82,33 @@ function Settings() {
   const sttSupported = isSpeechRecognitionSupported();
 
   useEffect(() => {
+    axios
+      .get("/api/voice/voices")
+      .then((res) => {
+        if (res.data?.catalog) {
+          setNeuralCatalog(res.data.catalog);
+        }
+      })
+      .catch(() => {
+        // default catalog remains available
+      });
+  }, []);
+
+  useEffect(() => {
     if (!ttsSupported) return undefined;
-    const syncVoices = () => setVoices(getCategorizedVoices());
+    const syncVoices = () => setBrowserVoices(getCategorizedVoices());
     syncVoices();
     window.speechSynthesis.onvoiceschanged = syncVoices;
     return () => {
       window.speechSynthesis.onvoiceschanged = null;
-      window.speechSynthesis.cancel();
     };
   }, [ttsSupported]);
 
   useEffect(() => {
     return () => {
+      globalVoiceEngine.stop();
       if (recognitionRef.current) {
         try {
-          recognitionRef.current.stop();
           recognitionRef.current.abort();
         } catch {
           // ignore
@@ -82,52 +117,28 @@ function Settings() {
     };
   }, []);
 
-  const handlePlaySample = async () => {
-    if (!ttsSupported) return;
-    if (playbackState === "paused") {
-      window.speechSynthesis.resume();
-      setPlaybackState("playing");
-      return;
-    }
-
-    const sample =
-      language === "hi" ? t("voice.testSampleHi") : t("voice.testSampleEn");
-
-    await speakTextUtterance({
-      text: sample,
-      lang: language,
+  const playPresetSample = (sampleStr, forcedMode = "auto") => {
+    setSampleText(sampleStr);
+    globalVoiceEngine.play({
+      text: sampleStr,
+      lang: forcedMode,
       preferences: {
+        ignoreDisabled: true,
         voiceEnabled: true,
         voiceMuted: false,
         voiceRate,
+        voiceVolume,
+        voiceLanguagePreference: forcedMode === "auto" ? voiceLanguagePreference : forcedMode,
+        hinglishNeuralVoice,
+        hindiNeuralVoice,
+        englishNeuralVoice,
         englishVoiceURI,
         hindiVoiceURI,
       },
-      onStart: () => setPlaybackState("playing"),
-      onPause: () => setPlaybackState("paused"),
-      onResume: () => setPlaybackState("playing"),
-      onEnd: () => setPlaybackState("idle"),
     });
   };
 
-  const handlePauseResume = () => {
-    if (!ttsSupported) return;
-    if (playbackState === "playing") {
-      window.speechSynthesis.pause();
-      setPlaybackState("paused");
-    } else if (playbackState === "paused") {
-      window.speechSynthesis.resume();
-      setPlaybackState("playing");
-    }
-  };
-
-  const handleStopSample = () => {
-    if (!ttsSupported) return;
-    window.speechSynthesis.cancel();
-    setPlaybackState("idle");
-  };
-
-  const toggleTestMic = () => {
+  const toggleTestMic = async () => {
     setMicError("");
     if (isListening) {
       try {
@@ -136,6 +147,7 @@ function Settings() {
         // ignore
       }
       setIsListening(false);
+      setInterimMicText("");
       return;
     }
 
@@ -144,20 +156,41 @@ function Settings() {
       return;
     }
 
+    const perm = await checkMicrophonePermission();
+    if (perm === "denied") {
+      setMicError(t("voice.micPermissionDenied"));
+      return;
+    }
+
     const recogLang = resolveSpeechInputLang(speechInputMode, language);
     const recognizer = createSpeechRecognizer({
       lang: recogLang,
       continuous: true,
-      interimResults: false,
+      interimResults: true,
+      autoRestart: true,
       onStart: () => setIsListening(true),
+      onInterim: (live) => setInterimMicText(live),
       onResult: (transcript) => {
-        setTestText((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        setInterimMicText("");
+        setTestMicText((prev) => (prev ? `${prev.trim()} ${transcript}` : transcript));
       },
-      onError: (errorKey) => {
-        setMicError(t(errorKey));
+      onError: (errorKey, code) => {
+        setInterimMicText("");
+        if (code !== "no-speech") {
+          setMicError(t(errorKey));
+        }
+        if (
+          code === "not-allowed" ||
+          code === "service-not-allowed" ||
+          code === "audio-capture"
+        ) {
+          setIsListening(false);
+        }
+      },
+      onEnd: () => {
+        setInterimMicText("");
         setIsListening(false);
       },
-      onEnd: () => setIsListening(false),
     });
 
     if (!recognizer) {
@@ -294,7 +327,7 @@ function Settings() {
             </div>
           </section>
 
-          {/* Voice Settings */}
+          {/* Voice Personalization Settings */}
           <section className={cardCls}>
             <div className="flex items-center gap-3 mb-2">
               <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
@@ -311,22 +344,34 @@ function Settings() {
             </div>
 
             <div className="space-y-5 mt-5">
-              {/* Toggles */}
-              <div className="grid sm:grid-cols-2 gap-4">
+              {/* Toggle Controls */}
+              <div className="grid sm:grid-cols-3 gap-4">
                 <label className="flex items-center justify-between p-4 rounded-2xl border border-gray-200 dark:border-slate-800 cursor-pointer">
-                  <span className="text-sm font-medium pr-3">
+                  <span className="text-sm font-medium pr-2">
                     {t("settings.enableVoiceResponses")}
                   </span>
                   <input
                     type="checkbox"
                     checked={voiceEnabled}
                     onChange={(e) => setVoiceEnabled(e.target.checked)}
-                    className="w-5 h-5 accent-emerald-600 cursor-pointer"
+                    className="w-5 h-5 accent-emerald-600 cursor-pointer shrink-0"
                   />
                 </label>
 
                 <label className="flex items-center justify-between p-4 rounded-2xl border border-gray-200 dark:border-slate-800 cursor-pointer">
-                  <span className="text-sm font-medium pr-3 flex items-center gap-2">
+                  <span className="text-sm font-medium pr-2">
+                    {t("settings.autoPlayResponses")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={autoPlayVoice}
+                    onChange={(e) => setAutoPlayVoice(e.target.checked)}
+                    className="w-5 h-5 accent-emerald-600 cursor-pointer shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-4 rounded-2xl border border-gray-200 dark:border-slate-800 cursor-pointer">
+                  <span className="text-sm font-medium pr-2 flex items-center gap-2">
                     {voiceMuted ? <BsVolumeMute /> : <BsVolumeUp />}
                     {t("settings.muteAudio")}
                   </span>
@@ -334,12 +379,100 @@ function Settings() {
                     type="checkbox"
                     checked={voiceMuted}
                     onChange={(e) => setVoiceMuted(e.target.checked)}
-                    className="w-5 h-5 accent-emerald-600 cursor-pointer"
+                    className="w-5 h-5 accent-emerald-600 cursor-pointer shrink-0"
                   />
                 </label>
               </div>
 
-              {/* Speed & Mic Language */}
+              {/* Voice Style Mode & Input Language */}
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2">
+                    {t("settings.voiceStyleMode")}
+                  </label>
+                  <select
+                    value={voiceLanguagePreference}
+                    onChange={(e) => setVoiceLanguagePreference(e.target.value)}
+                    className={selectCls}
+                  >
+                    <option value="auto">{t("settings.voiceModeAuto")}</option>
+                    <option value="hinglish">{t("settings.voiceModeHinglish")}</option>
+                    <option value="hi">{t("settings.voiceModeHindi")}</option>
+                    <option value="en">{t("settings.voiceModeEnglish")}</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2">
+                    {t("settings.defaultMicLang")}
+                  </label>
+                  <select
+                    value={speechInputMode}
+                    onChange={(e) => setSpeechInputMode(e.target.value)}
+                    className={selectCls}
+                  >
+                    <option value="auto">{t("common.auto")}</option>
+                    <option value="hi-IN">{t("common.hindi")}</option>
+                    <option value="en-IN">{t("common.english")}</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Preferred Neural Voices */}
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2">
+                    {t("settings.hinglishNeuralVoice")}
+                  </label>
+                  <select
+                    value={hinglishNeuralVoice}
+                    onChange={(e) => setHinglishNeuralVoice(e.target.value)}
+                    className={selectCls}
+                  >
+                    {(neuralCatalog.hinglish || DEFAULT_NEURAL_VOICES.hinglish).map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2">
+                    {t("settings.hindiNeuralVoice")}
+                  </label>
+                  <select
+                    value={hindiNeuralVoice}
+                    onChange={(e) => setHindiNeuralVoice(e.target.value)}
+                    className={selectCls}
+                  >
+                    {(neuralCatalog.hi || DEFAULT_NEURAL_VOICES.hi).map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2">
+                    {t("settings.englishNeuralVoice")}
+                  </label>
+                  <select
+                    value={englishNeuralVoice}
+                    onChange={(e) => setEnglishNeuralVoice(e.target.value)}
+                    className={selectCls}
+                  >
+                    {(neuralCatalog.en || DEFAULT_NEURAL_VOICES.en).map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Speed & Volume Sliders */}
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2">
@@ -364,21 +497,26 @@ function Settings() {
 
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2">
-                    {t("settings.defaultMicLang")}
+                    {t("settings.voiceVolume")}: {Math.round(voiceVolume * 100)}%
                   </label>
-                  <select
-                    value={speechInputMode}
-                    onChange={(e) => setSpeechInputMode(e.target.value)}
-                    className={selectCls}
-                  >
-                    <option value="auto">{t("common.auto")}</option>
-                    <option value="en-IN">{t("common.english")}</option>
-                    <option value="hi-IN">{t("common.hindi")}</option>
-                  </select>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={voiceVolume}
+                    onChange={(e) => setVoiceVolume(parseFloat(e.target.value))}
+                    className="w-full accent-emerald-600 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[11px] text-gray-400 mt-1">
+                    <span>0%</span>
+                    <span>50%</span>
+                    <span>100%</span>
+                  </div>
                 </div>
               </div>
 
-              {/* Preferred English & Hindi Voices */}
+              {/* Browser Fallback Voice Selectors */}
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-2">
@@ -391,17 +529,12 @@ function Settings() {
                     disabled={!ttsSupported}
                   >
                     <option value="">{t("settings.autoBestVoice")}</option>
-                    {voices.english.map((v) => (
+                    {browserVoices.english.map((v) => (
                       <option key={v.voiceURI} value={v.voiceURI}>
                         {v.name} ({v.lang})
                       </option>
                     ))}
                   </select>
-                  {ttsSupported && voices.english.length === 0 && (
-                    <p className="text-[11px] text-amber-600 mt-1">
-                      {t("settings.noVoicesForLang")}
-                    </p>
-                  )}
                 </div>
 
                 <div>
@@ -415,63 +548,60 @@ function Settings() {
                     disabled={!ttsSupported}
                   >
                     <option value="">{t("settings.autoBestVoice")}</option>
-                    {voices.hindi.map((v) => (
+                    {browserVoices.hindi.map((v) => (
                       <option key={v.voiceURI} value={v.voiceURI}>
                         {v.name} ({v.lang})
                       </option>
                     ))}
                   </select>
-                  {ttsSupported && voices.hindi.length === 0 && (
-                    <p className="text-[11px] text-amber-600 mt-1">
-                      {t("settings.noVoicesForLang")}
-                    </p>
-                  )}
                 </div>
               </div>
 
-              {/* Voice Output Test Controls */}
-              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-slate-800/60 border border-gray-200 dark:border-slate-800 space-y-3">
-                <p className="text-sm font-semibold">
-                  {t("settings.testVoiceOutput")}
-                </p>
-                {!ttsSupported ? (
-                  <p className="text-xs text-amber-600">
-                    {t("voice.ttsNotSupported")}
+              {/* Interactive Hinglish / Hindi / English Voice Output Tester */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-gray-100/70 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">
+                    {t("settings.testVoiceOutput")}
                   </p>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={handlePlaySample}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                      onClick={() =>
+                        playPresetSample(t("voice.testSampleHinglish"), "hinglish")
+                      }
+                      className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 hover:opacity-90 cursor-pointer"
                     >
-                      <BsPlayFill size={16} />
-                      {playbackState === "paused" ? t("voice.resume") : t("voice.play")}
+                      {t("voice.sampleBtnHinglish")}
                     </button>
                     <button
                       type="button"
-                      disabled={playbackState === "idle"}
-                      onClick={handlePauseResume}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-700 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                      onClick={() => playPresetSample(t("voice.testSampleHi"), "hi")}
+                      className="px-3 py-1 rounded-full text-xs font-semibold bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:border-emerald-400 cursor-pointer"
                     >
-                      <BsPauseFill size={15} />
-                      {playbackState === "paused" ? t("voice.resume") : t("voice.pause")}
+                      {t("voice.sampleBtnHindi")}
                     </button>
                     <button
                       type="button"
-                      disabled={playbackState === "idle"}
-                      onClick={handleStopSample}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-700 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                      onClick={() => playPresetSample(t("voice.testSampleEn"), "en")}
+                      className="px-3 py-1 rounded-full text-xs font-semibold bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:border-emerald-400 cursor-pointer"
                     >
-                      <BsStopFill size={15} />
-                      {t("voice.stop")}
+                      {t("voice.sampleBtnEnglish")}
                     </button>
                   </div>
-                )}
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={sampleText}
+                  onChange={(e) => setSampleText(e.target.value)}
+                  className="w-full p-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+
+                <VoicePlayer text={sampleText} lang={voiceLanguagePreference} />
               </div>
 
-              {/* Voice Input Test Controls */}
-              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-slate-800/60 border border-gray-200 dark:border-slate-800 space-y-3">
+              {/* Smart Voice Input Tester */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-gray-100/70 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-800 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-semibold">
                     {t("settings.testVoiceInput")}
@@ -490,17 +620,21 @@ function Settings() {
                   </button>
                 </div>
 
-                {micError && (
-                  <p className="text-xs text-red-500">{micError}</p>
-                )}
+                {micError && <p className="text-xs text-red-500">{micError}</p>}
 
                 <textarea
                   rows={2}
-                  value={testText}
-                  onChange={(e) => setTestText(e.target.value)}
+                  value={testMicText}
+                  onChange={(e) => setTestMicText(e.target.value)}
                   placeholder={t("voice.testInputPlaceholder")}
                   className="w-full p-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                 />
+
+                {isListening && interimMicText && (
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400 italic">
+                    {t("voice.liveHeard")}: {interimMicText}
+                  </p>
+                )}
               </div>
             </div>
           </section>

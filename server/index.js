@@ -13,6 +13,7 @@ import authRouter from "./routes/auth.route.js";
 import userRouter from "./routes/user.route.js";
 import interviewRouter from "./routes/interview.route.js";
 import adminRouter from "./routes/admin.route.js";
+import voiceRouter from "./routes/voice.route.js";
 
 dotenv.config();
 
@@ -47,12 +48,19 @@ app.use(
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token"],
+    exposedHeaders: [
+      "X-Voice-Provider",
+      "X-Voice-Used",
+      "X-Detected-Mode",
+      "X-Voice-Cached",
+    ],
   })
 );
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
+  skip: (req) => req.path.startsWith("/voice"),
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: "Too many requests, please try again later." },
@@ -95,6 +103,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/user", userRouter);
 app.use("/api/interview", interviewRouter);
 app.use("/api/admin", adminRouter);
+app.use("/api/voice", voiceRouter);
 
 app.use((req, res) => {
   res.status(404).json({ message: "API route not found" });

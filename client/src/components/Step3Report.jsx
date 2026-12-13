@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { FaArrowLeft, FaExternalLinkAlt } from "react-icons/fa";
-import { BsVolumeUp, BsStopFill } from "react-icons/bs";
+import { BsVolumeUp } from "react-icons/bs";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { buildStyles, CircularProgressbar } from "react-circular-progressbar";
@@ -17,10 +17,8 @@ import {
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { usePreferences } from "../context/PreferencesContext";
-import {
-  isSpeechSynthesisSupported,
-  speakTextUtterance,
-} from "../utils/voiceService";
+import VoicePlayer from "./VoicePlayer";
+import { globalVoiceEngine } from "../utils/voiceService";
 
 function Step3Report({ report }) {
   const navigate = useNavigate();
@@ -28,15 +26,20 @@ function Step3Report({ report }) {
     language,
     isDark,
     voiceRate,
+    voiceVolume,
+    voiceLanguagePreference,
+    hinglishNeuralVoice,
+    hindiNeuralVoice,
+    englishNeuralVoice,
     englishVoiceURI,
     hindiVoiceURI,
     t,
   } = usePreferences();
-  const [speakingSummary, setSpeakingSummary] = useState(false);
+  const [showVoicePlayer, setShowVoicePlayer] = useState(false);
 
   useEffect(() => {
     return () => {
-      window.speechSynthesis?.cancel();
+      globalVoiceEngine.stop();
     };
   }, []);
 
@@ -91,34 +94,32 @@ function Step3Report({ report }) {
   const score = finalScore;
   const percentage = (score / 10) * 100;
 
-  const handleToggleSummarySpeech = async () => {
-    if (!isSpeechSynthesisSupported()) return;
-    if (speakingSummary) {
-      window.speechSynthesis.cancel();
-      setSpeakingSummary(false);
-      return;
-    }
+  const summarySpeechText = t("report.summarySpeech", {
+    score: finalScore,
+    confidence,
+    communication,
+    correctness,
+    advice: performanceText,
+  });
 
-    const summaryText = t("report.summarySpeech", {
-      score: finalScore,
-      confidence,
-      communication,
-      correctness,
-      advice: performanceText,
-    });
-
-    await speakTextUtterance({
-      text: summaryText,
-      lang: language,
+  const handleToggleSummarySpeech = () => {
+    setShowVoicePlayer(true);
+    globalVoiceEngine.play({
+      text: summarySpeechText,
+      lang: report.language || language,
       preferences: {
+        ignoreDisabled: true,
         voiceEnabled: true,
         voiceMuted: false,
         voiceRate,
+        voiceVolume,
+        voiceLanguagePreference,
+        hinglishNeuralVoice,
+        hindiNeuralVoice,
+        englishNeuralVoice,
         englishVoiceURI,
         hindiVoiceURI,
       },
-      onStart: () => setSpeakingSummary(true),
-      onEnd: () => setSpeakingSummary(false),
     });
   };
 
@@ -232,24 +233,13 @@ function Step3Report({ report }) {
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
-          {isSpeechSynthesisSupported() && (
-            <button
-              onClick={handleToggleSummarySpeech}
-              className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 px-4 py-3 rounded-xl shadow-sm transition font-semibold text-sm flex items-center gap-2 text-nowrap cursor-pointer"
-            >
-              {speakingSummary ? (
-                <>
-                  <BsStopFill size={16} />
-                  {t("voice.stop")}
-                </>
-              ) : (
-                <>
-                  <BsVolumeUp size={16} />
-                  {t("report.listenFeedback")}
-                </>
-              )}
-            </button>
-          )}
+          <button
+            onClick={handleToggleSummarySpeech}
+            className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 px-4 py-3 rounded-xl shadow-sm transition font-semibold text-sm flex items-center gap-2 text-nowrap cursor-pointer"
+          >
+            <BsVolumeUp size={16} />
+            {t("report.listenFeedback")}
+          </button>
 
           {resumeUrl && (
             <a
@@ -270,6 +260,16 @@ function Step3Report({ report }) {
           </button>
         </div>
       </div>
+
+      {showVoicePlayer && (
+        <div className="mb-6 max-w-2xl">
+          <VoicePlayer
+            compact
+            text={summarySpeechText}
+            lang={report.language || language}
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
         <div className="space-y-6">

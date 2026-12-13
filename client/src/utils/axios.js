@@ -1,8 +1,8 @@
 import axios from "axios";
 
 export const API_BASE_URL =
-  import.meta.env.VITE_SERVER_URL?.trim().replace(/\/$/, "") ||
-  (import.meta.env.PROD
+  import.meta.env?.VITE_SERVER_URL?.trim().replace(/\/$/, "") ||
+  (import.meta.env?.PROD
     ? "https://interviewiq-ai.onrender.com"
     : "http://localhost:8000");
 

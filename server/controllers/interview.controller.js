@@ -112,7 +112,8 @@ export const generateQuestion = async (req, res) => {
     role = role?.trim();
     experience = experience?.trim();
     mode = mode?.trim();
-    language = language === "hi" ? "hi" : "en";
+    language =
+      language === "hi" || language === "hinglish" ? language : "en";
 
     if (!role || !experience || !mode) {
       return res
@@ -152,9 +153,11 @@ Resume: ${safeResume}
 `;
 
     const languageInstruction =
-      language === "hi"
-        ? "Speak in natural, conversational Hindi (Devanagari script). You may keep standard technical terms (such as API, React, Database) in English letters or simple Hindi where natural."
-        : "Speak in simple, natural English as if you are directly talking to the candidate.";
+      language === "hinglish"
+        ? "Speak in natural, friendly Indian Hinglish—the way people naturally talk in India by smoothly mixing conversational Hindi (in clear Devanagari script) with English technical and everyday words in English letters (for example: 'Hello, आप अपने recent React project के बारे में बताइए, वहाँ आपने state management कैसे handle किया?'). Keep English technical terms in English letters, never use overly formal textbook Hindi, and sound warm and natural."
+        : language === "hi"
+        ? "Speak in natural, conversational Hindi (Devanagari script). Keep standard technical terms (such as API, React, Database) in English letters where natural."
+        : "Speak in simple, natural Indian English as if you are directly talking to the candidate.";
 
     const messages = [
       {
@@ -265,7 +268,9 @@ export const submitAnswer = async (req, res) => {
     }
 
     const question = interview.questions[idx];
-    const isHindi = (req.body?.language || interview.language) === "hi";
+    const effectiveLang = req.body?.language || interview.language || "en";
+    const isHindi = effectiveLang === "hi";
+    const isHinglish = effectiveLang === "hinglish";
     const trimmedAnswer = typeof answer === "string" ? answer.trim() : "";
 
     if (!trimmedAnswer) {
@@ -273,7 +278,9 @@ export const submitAnswer = async (req, res) => {
       question.confidence = 0;
       question.communication = 0;
       question.correctness = 0;
-      question.feedback = isHindi
+      question.feedback = isHinglish
+        ? "Aapne कोई answer submit नहीं किया है।"
+        : isHindi
         ? "आपने कोई उत्तर सबमिट नहीं किया।"
         : "You did not submit an answer.";
       question.answer = "";
@@ -290,7 +297,9 @@ export const submitAnswer = async (req, res) => {
       question.confidence = 0;
       question.communication = 0;
       question.correctness = 0;
-      question.feedback = isHindi
+      question.feedback = isHinglish
+        ? "Time limit ओवर हो गई, इसलिए यह answer evaluate नहीं हो सका।"
+        : isHindi
         ? "समय सीमा समाप्त हो गई। उत्तर का मूल्यांकन नहीं किया गया।"
         : "Time limit exceeded. Answer not evaluated.";
       question.answer = trimmedAnswer;
@@ -302,7 +311,9 @@ export const submitAnswer = async (req, res) => {
       });
     }
 
-    const feedbackLanguageRule = isHindi
+    const feedbackLanguageRule = isHinglish
+      ? "- Write natural, friendly Hinglish feedback mixing easy Hindi (Devanagari) and English tech terms in English letters (e.g., 'अच्छा explanation था, बस अपने project example को थोड़ा और clear करिए।')."
+      : isHindi
       ? "- Write the feedback strictly in natural, polite Hindi (Devanagari script)."
       : "- Write natural human feedback in English.";
 

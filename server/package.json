@@ -19,9 +19,11 @@
     "express": "^5.2.1",
     "express-rate-limit": "^7.5.0",
     "firebase-admin": "^13.2.0",
+    "google-tts-api": "^2.0.2",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.2.1",
+    "msedge-tts": "^2.1.1",
     "multer": "^2.0.2",
     "pdfjs-dist": "^5.4.624"
   },

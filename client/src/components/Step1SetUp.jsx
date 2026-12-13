@@ -21,12 +21,14 @@ import {
 
 function Step1SetUp({ onStart }) {
   const navigate = useNavigate();
-  const { language, speechInputMode, t } = usePreferences();
+  const { language, voiceLanguagePreference, speechInputMode, t } = usePreferences();
 
   const [role, setRole] = useState("");
   const [experience, setExperience] = useState("");
   const [mode, setMode] = useState("Technical");
-  const [interviewLang, setInterviewLang] = useState(language);
+  const [interviewLang, setInterviewLang] = useState(
+    voiceLanguagePreference === "hinglish" ? "hinglish" : language
+  );
   const [resumeFile, setResumeFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [projects, setProjects] = useState([]);
@@ -43,8 +45,10 @@ function Step1SetUp({ onStart }) {
   const sttSupported = isSpeechRecognitionSupported();
 
   useEffect(() => {
-    setInterviewLang(language);
-  }, [language]);
+    setInterviewLang(
+      voiceLanguagePreference === "hinglish" ? "hinglish" : language
+    );
+  }, [language, voiceLanguagePreference]);
 
   useEffect(() => {
     return () => {
@@ -289,6 +293,7 @@ function Step1SetUp({ onStart }) {
                 className="w-full py-3 px-4 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-green-500 outline-none transition"
               >
                 <option value="en">{t("common.english")}</option>
+                <option value="hinglish">{t("common.hinglish")}</option>
                 <option value="hi">{t("common.hindi")}</option>
               </select>
             </div>

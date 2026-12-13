@@ -37,7 +37,7 @@ const interviewSchema = new mongoose.Schema(
     },
     language: {
       type: String,
-      enum: ["en", "hi"],
+      enum: ["en", "hi", "hinglish"],
       default: "en",
     },
     resumeText: {

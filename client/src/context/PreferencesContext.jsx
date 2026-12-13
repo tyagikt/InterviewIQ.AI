@@ -7,6 +7,7 @@ import React, {
   useState,
 } from "react";
 import { translate } from "../i18n/translations";
+import { globalVoiceEngine } from "../utils/voiceService";
 
 const STORAGE_KEYS = {
   lang: "interviewiq_lang",
@@ -14,6 +15,12 @@ const STORAGE_KEYS = {
   voiceEnabled: "interviewiq_voice_enabled",
   voiceMuted: "interviewiq_voice_muted",
   voiceRate: "interviewiq_voice_rate",
+  voiceVolume: "interviewiq_voice_volume",
+  autoPlayVoice: "interviewiq_voice_autoplay",
+  voiceLanguagePreference: "interviewiq_voice_lang_pref",
+  hinglishNeuralVoice: "interviewiq_neural_hinglish",
+  hindiNeuralVoice: "interviewiq_neural_hi",
+  englishNeuralVoice: "interviewiq_neural_en",
   englishVoiceURI: "interviewiq_voice_en",
   hindiVoiceURI: "interviewiq_voice_hi",
   speechInputMode: "interviewiq_speech_input_mode",
@@ -60,8 +67,37 @@ export function PreferencesProvider({ children }) {
 
   const [voiceRate, setVoiceRateState] = useState(() => {
     const parsed = parseFloat(localStorage.getItem(STORAGE_KEYS.voiceRate));
-    return !Number.isNaN(parsed) && parsed >= 0.5 && parsed <= 2 ? parsed : 0.95;
+    return !Number.isNaN(parsed) && parsed >= 0.75 && parsed <= 1.5 ? parsed : 1.0;
   });
+
+  const [voiceVolume, setVoiceVolumeState] = useState(() => {
+    const parsed = parseFloat(localStorage.getItem(STORAGE_KEYS.voiceVolume));
+    return !Number.isNaN(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 1.0;
+  });
+
+  const [autoPlayVoice, setAutoPlayVoiceState] = useState(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.autoPlayVoice);
+    return saved === null ? true : saved === "true";
+  });
+
+  const [voiceLanguagePreference, setVoiceLanguagePreferenceState] = useState(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.voiceLanguagePreference);
+    return saved === "hinglish" || saved === "hi" || saved === "en" ? saved : "auto";
+  });
+
+  const [hinglishNeuralVoice, setHinglishNeuralVoiceState] = useState(
+    () => localStorage.getItem(STORAGE_KEYS.hinglishNeuralVoice) || "hi-IN-SwaraNeural"
+  );
+
+  const [hindiNeuralVoice, setHindiNeuralVoiceState] = useState(
+    () => localStorage.getItem(STORAGE_KEYS.hindiNeuralVoice) || "hi-IN-SwaraNeural"
+  );
+
+  const [englishNeuralVoice, setEnglishNeuralVoiceState] = useState(
+    () =>
+      localStorage.getItem(STORAGE_KEYS.englishNeuralVoice) ||
+      "en-IN-NeerjaExpressiveNeural"
+  );
 
   const [englishVoiceURI, setEnglishVoiceURIState] = useState(
     () => localStorage.getItem(STORAGE_KEYS.englishVoiceURI) || ""
@@ -101,6 +137,15 @@ export function PreferencesProvider({ children }) {
     document.documentElement.lang = language;
   }, [language]);
 
+  // Keep active VoiceAudioEngine synchronized in real time when rate, volume, or mute changes
+  useEffect(() => {
+    globalVoiceEngine.updateLiveControls({
+      rate: voiceRate,
+      volume: voiceVolume,
+      muted: voiceMuted,
+    });
+  }, [voiceRate, voiceVolume, voiceMuted]);
+
   const setLanguage = useCallback((nextLang) => {
     const valid = nextLang === "hi" ? "hi" : "en";
     localStorage.setItem(STORAGE_KEYS.lang, valid);
@@ -136,9 +181,47 @@ export function PreferencesProvider({ children }) {
   }, []);
 
   const setVoiceRate = useCallback((val) => {
-    const clamped = Math.max(0.5, Math.min(2, Number(val) || 0.95));
+    const clamped = Math.max(0.75, Math.min(1.5, Number(val) || 1.0));
     localStorage.setItem(STORAGE_KEYS.voiceRate, String(clamped));
     setVoiceRateState(clamped);
+  }, []);
+
+  const setVoiceVolume = useCallback((val) => {
+    const num = Number(val);
+    const clamped = Number.isNaN(num) ? 1.0 : Math.max(0, Math.min(1, num));
+    localStorage.setItem(STORAGE_KEYS.voiceVolume, String(clamped));
+    setVoiceVolumeState(clamped);
+  }, []);
+
+  const setAutoPlayVoice = useCallback((val) => {
+    const boolVal = Boolean(val);
+    localStorage.setItem(STORAGE_KEYS.autoPlayVoice, String(boolVal));
+    setAutoPlayVoiceState(boolVal);
+  }, []);
+
+  const setVoiceLanguagePreference = useCallback((pref) => {
+    const valid =
+      pref === "hinglish" || pref === "hi" || pref === "en" ? pref : "auto";
+    localStorage.setItem(STORAGE_KEYS.voiceLanguagePreference, valid);
+    setVoiceLanguagePreferenceState(valid);
+  }, []);
+
+  const setHinglishNeuralVoice = useCallback((id) => {
+    const clean = id || "hi-IN-SwaraNeural";
+    localStorage.setItem(STORAGE_KEYS.hinglishNeuralVoice, clean);
+    setHinglishNeuralVoiceState(clean);
+  }, []);
+
+  const setHindiNeuralVoice = useCallback((id) => {
+    const clean = id || "hi-IN-SwaraNeural";
+    localStorage.setItem(STORAGE_KEYS.hindiNeuralVoice, clean);
+    setHindiNeuralVoiceState(clean);
+  }, []);
+
+  const setEnglishNeuralVoice = useCallback((id) => {
+    const clean = id || "en-IN-NeerjaExpressiveNeural";
+    localStorage.setItem(STORAGE_KEYS.englishNeuralVoice, clean);
+    setEnglishNeuralVoiceState(clean);
   }, []);
 
   const setEnglishVoiceURI = useCallback((uri) => {
@@ -179,6 +262,18 @@ export function PreferencesProvider({ children }) {
       setVoiceMuted,
       voiceRate,
       setVoiceRate,
+      voiceVolume,
+      setVoiceVolume,
+      autoPlayVoice,
+      setAutoPlayVoice,
+      voiceLanguagePreference,
+      setVoiceLanguagePreference,
+      hinglishNeuralVoice,
+      setHinglishNeuralVoice,
+      hindiNeuralVoice,
+      setHindiNeuralVoice,
+      englishNeuralVoice,
+      setEnglishNeuralVoice,
       englishVoiceURI,
       setEnglishVoiceURI,
       hindiVoiceURI,
@@ -200,6 +295,18 @@ export function PreferencesProvider({ children }) {
       setVoiceMuted,
       voiceRate,
       setVoiceRate,
+      voiceVolume,
+      setVoiceVolume,
+      autoPlayVoice,
+      setAutoPlayVoice,
+      voiceLanguagePreference,
+      setVoiceLanguagePreference,
+      hinglishNeuralVoice,
+      setHinglishNeuralVoice,
+      hindiNeuralVoice,
+      setHindiNeuralVoice,
+      englishNeuralVoice,
+      setEnglishNeuralVoice,
       englishVoiceURI,
       setEnglishVoiceURI,
       hindiVoiceURI,
