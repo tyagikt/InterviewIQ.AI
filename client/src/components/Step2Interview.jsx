@@ -43,6 +43,7 @@ function Step2Interview({ interviewData, onFinish }) {
     questions = [],
     userName = t("interview.candidateFallback"),
     language: interviewLang = uiLanguage,
+    interviewerGender: initialInterviewerGender,
   } = interviewData;
 
   const [isIntroPhase, setIsIntroPhase] = useState(true);
@@ -64,7 +65,13 @@ function Step2Interview({ interviewData, onFinish }) {
   const [timeLeft, setTimeLeft] = useState(questions[0]?.timeLimit || 60);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
-  const [voiceGender, setVoiceGender] = useState("female");
+  const [voiceGender, setVoiceGender] = useState(
+    () =>
+      initialInterviewerGender ||
+      inferVoiceGender(
+        interviewLang === "en" ? englishNeuralVoice : hinglishNeuralVoice
+      )
+  );
   const [subtitle, setSubtitle] = useState("");
 
   const videoRef = useRef(null);
@@ -275,6 +282,7 @@ function Step2Interview({ interviewData, onFinish }) {
   const questionsLengthRef = useRef(questions.length);
   const userNameRef = useRef(userName);
   const isHinglishRef = useRef(isHinglishInterview);
+  const voiceGenderRef = useRef(voiceGender);
 
   speakTextRef.current = speakText;
   startMicRef.current = startMic;
@@ -282,17 +290,23 @@ function Step2Interview({ interviewData, onFinish }) {
   questionsLengthRef.current = questions.length;
   userNameRef.current = userName;
   isHinglishRef.current = isHinglishInterview;
+  voiceGenderRef.current = voiceGender;
 
   useEffect(() => {
     let cancelled = false;
     const runIntro = async () => {
       if (isIntroPhase) {
+        const isMaleVoice = voiceGenderRef.current === "male";
         const intro1Key = isHinglishRef.current
           ? "interview.intro1Hinglish"
           : "interview.intro1";
         const intro2Key = isHinglishRef.current
-          ? "interview.intro2Hinglish"
-          : "interview.intro2";
+          ? isMaleVoice
+            ? "interview.intro2HinglishMale"
+            : "interview.intro2HinglishFemale"
+          : isMaleVoice
+          ? "interview.intro2Male"
+          : "interview.intro2Female";
 
         const r1 = await speakTextRef.current(
           t(intro1Key, { name: userNameRef.current })
@@ -394,6 +408,7 @@ function Step2Interview({ interviewData, onFinish }) {
         questionIndex: currentIndex,
         answer,
         language: interviewLang,
+        interviewerGender: voiceGenderRef.current,
         timeTaken: (currentQuestion.timeLimit || 60) - timeLeft,
       });
 

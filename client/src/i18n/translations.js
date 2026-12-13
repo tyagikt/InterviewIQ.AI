@@ -133,10 +133,18 @@ export const translations = {
         "Hi {name}, it's great to meet you today. I hope you're feeling confident and ready.",
       intro2:
         "I'll ask you a few questions. Just answer naturally, and take your time. Let's begin.",
+      intro2Female:
+        "I'll ask you a few questions. Just answer naturally, and take your time. Let's begin.",
+      intro2Male:
+        "I'll ask you a few questions. Just answer naturally, and take your time. Let's begin.",
       intro1Hinglish:
         "Hello {name}, आज आपसे मिलकर बहुत अच्छा लगा। आप बिल्कुल relax होकर और confidence के साथ answer दीजिए।",
       intro2Hinglish:
-        "मैं आपसे कुछ interview questions पूछूंगा। आप English या Hinglish में आराम से बोल सकते हो। Let's begin!",
+        "मैं आपसे कुछ interview questions पूछूंगी। आप English या Hinglish में आराम से बोल सकते हैं। Let's begin!",
+      intro2HinglishFemale:
+        "मैं आपसे कुछ interview questions पूछूंगी। आप English या Hinglish में आराम से बोल सकते हैं। Let's begin!",
+      intro2HinglishMale:
+        "मैं आपसे कुछ interview questions पूछूंगा। आप English या Hinglish में आराम से बोल सकते हैं। Let's begin!",
       hardIntro: "Alright, this one might be a bit more challenging.",
       hardIntroHinglish:
         "अच्छा, यह वाला question थोड़ा interesting और detailed होने वाला है।",
@@ -186,7 +194,7 @@ export const translations = {
       testSampleHi:
         "नमस्ते! यह InterviewIQ की ओर से आपकी हिंदी इंटरव्यू आवाज़ का परीक्षण है।",
       testSampleHinglish:
-        "Hello, आप कैसे हो? Main aapki help kar sakta hoon. Aaj hum is topic ko detail mein samjhenge.",
+        "Hello, आप कैसे हो? Main aapki help kar sakti hoon. Aaj hum is topic ko detail mein samjhenge.",
       sampleBtnHinglish: "Hinglish Sample",
       sampleBtnHindi: "Hindi Sample",
       sampleBtnEnglish: "Indian English Sample",
@@ -499,7 +507,7 @@ export const translations = {
     interview: {
       title: "AI स्मार्ट इंटरव्यू",
       status: "इंटरव्यू स्थिति",
-      aiSpeaking: "AI बोल रहा है",
+      aiSpeaking: "AI सक्रिय है",
       aiPaused: "रुका हुआ",
       ready: "तैयार",
       currentQuestion: "वर्तमान प्रश्न",
@@ -516,11 +524,19 @@ export const translations = {
       intro1:
         "नमस्ते {name}, आज आपसे मिलकर बहुत अच्छा लगा। मुझे आशा है कि आप आत्मविश्वास के साथ तैयार हैं।",
       intro2:
+        "मैं आपसे कुछ प्रश्न पूछूंगी। बस स्वाभाविक रूप से और आराम से उत्तर दें। चलिए शुरू करते हैं।",
+      intro2Female:
+        "मैं आपसे कुछ प्रश्न पूछूंगी। बस स्वाभाविक रूप से और आराम से उत्तर दें। चलिए शुरू करते हैं।",
+      intro2Male:
         "मैं आपसे कुछ प्रश्न पूछूंगा। बस स्वाभाविक रूप से और आराम से उत्तर दें। चलिए शुरू करते हैं।",
       intro1Hinglish:
         "Hello {name}, आज आपसे मिलकर बहुत अच्छा लगा। आप बिल्कुल relax होकर और confidence के साथ answer दीजिए।",
       intro2Hinglish:
-        "मैं आपसे कुछ interview questions पूछूंगा। आप English या Hinglish में आराम से बोल सकते हो। Let's begin!",
+        "मैं आपसे कुछ interview questions पूछूंगी। आप English या Hinglish में आराम से बोल सकते हैं। Let's begin!",
+      intro2HinglishFemale:
+        "मैं आपसे कुछ interview questions पूछूंगी। आप English या Hinglish में आराम से बोल सकते हैं। Let's begin!",
+      intro2HinglishMale:
+        "मैं आपसे कुछ interview questions पूछूंगा। आप English या Hinglish में आराम से बोल सकते हैं। Let's begin!",
       hardIntro: "ठीक है, यह अगला प्रश्न थोड़ा अधिक चुनौतीपूर्ण हो सकता है।",
       hardIntroHinglish:
         "अच्छा, यह वाला question थोड़ा interesting और detailed होने वाला है।",
@@ -542,7 +558,7 @@ export const translations = {
       volume: "वॉल्यूम",
       statusLoading: "आवाज़ तैयार हो रही है...",
       statusRetrying: "पुनः प्रयास जारी...",
-      statusPlaying: "बोल रहा है",
+      statusPlaying: "ऑडियो चल रहा है",
       statusPaused: "रुका हुआ",
       statusError: "ऑडियो त्रुटि",
       statusReady: "तैयार",
@@ -570,7 +586,7 @@ export const translations = {
       testSampleHi:
         "नमस्ते! यह InterviewIQ की ओर से आपकी हिंदी इंटरव्यू आवाज़ का परीक्षण है।",
       testSampleHinglish:
-        "Hello, आप कैसे हो? Main aapki help kar sakta hoon. Aaj hum is topic ko detail mein samjhenge.",
+        "Hello, आप कैसे हो? Main aapki help kar sakti hoon. Aaj hum is topic ko detail mein samjhenge.",
       sampleBtnHinglish: "हिंग्लिश सैंपल",
       sampleBtnHindi: "हिंदी सैंपल",
       sampleBtnEnglish: "इंडियन इंग्लिश सैंपल",

@@ -102,6 +102,7 @@ export const generateQuestion = async (req, res) => {
       experience,
       mode,
       language,
+      interviewerGender,
       resumeText,
       resumeUrl,
       resumeStoragePath,
@@ -114,6 +115,7 @@ export const generateQuestion = async (req, res) => {
     mode = mode?.trim();
     language =
       language === "hi" || language === "hinglish" ? language : "en";
+    const speakerGender = interviewerGender === "male" ? "male" : "female";
 
     if (!role || !experience || !mode) {
       return res
@@ -152,11 +154,18 @@ Skills: ${skillsText}
 Resume: ${safeResume}
 `;
 
+    const genderInstruction =
+      language === "en"
+        ? ""
+        : speakerGender === "male"
+        ? "You are a MALE interviewer. Whenever referring to yourself in Hindi/Hinglish, strictly use masculine first-person grammar (e.g., 'मैं पूछूंगा', 'मैं जानना चाहता हूँ')."
+        : "You are a FEMALE interviewer. Whenever referring to yourself in Hindi/Hinglish, strictly use feminine first-person grammar (e.g., 'मैं पूछूंगी', 'मैं जानना चाहती हूँ', 'मैं आपकी help कर सकती हूँ' — NEVER masculine 'पूछूंगा', 'चाहता हूँ', or 'सकता हूँ').";
+
     const languageInstruction =
       language === "hinglish"
-        ? "Speak in natural, friendly Indian Hinglish—the way people naturally talk in India by smoothly mixing conversational Hindi (in clear Devanagari script) with English technical and everyday words in English letters (for example: 'Hello, आप अपने recent React project के बारे में बताइए, वहाँ आपने state management कैसे handle किया?'). Keep English technical terms in English letters, never use overly formal textbook Hindi, and sound warm and natural."
+        ? `Speak in natural, friendly Indian Hinglish—the way people naturally talk in India by smoothly mixing conversational Hindi (in clear Devanagari script) with English technical and everyday words in English letters (for example: 'Hello, आप अपने recent React project के बारे में बताइए, वहाँ आपने state management कैसे handle किया?'). Keep English technical terms in English letters, never use overly formal textbook Hindi, and sound warm and natural. ${genderInstruction}`
         : language === "hi"
-        ? "Speak in natural, conversational Hindi (Devanagari script). Keep standard technical terms (such as API, React, Database) in English letters where natural."
+        ? `Speak in natural, conversational Hindi (Devanagari script). Keep standard technical terms (such as API, React, Database) in English letters where natural. ${genderInstruction}`
         : "Speak in simple, natural Indian English as if you are directly talking to the candidate.";
 
     const messages = [
@@ -269,6 +278,8 @@ export const submitAnswer = async (req, res) => {
 
     const question = interview.questions[idx];
     const effectiveLang = req.body?.language || interview.language || "en";
+    const speakerGender =
+      req.body?.interviewerGender === "male" ? "male" : "female";
     const isHindi = effectiveLang === "hi";
     const isHinglish = effectiveLang === "hinglish";
     const trimmedAnswer = typeof answer === "string" ? answer.trim() : "";
@@ -311,10 +322,17 @@ export const submitAnswer = async (req, res) => {
       });
     }
 
+    const genderFeedbackRule =
+      !isHinglish && !isHindi
+        ? ""
+        : speakerGender === "male"
+        ? " You are a male interviewer if using first-person verbs."
+        : " You are a female interviewer: if using any first-person verb, strictly use feminine grammar (never masculine 'मैं कर सकता हूँ' or 'चाहता हूँ').";
+
     const feedbackLanguageRule = isHinglish
-      ? "- Write natural, friendly Hinglish feedback mixing easy Hindi (Devanagari) and English tech terms in English letters (e.g., 'अच्छा explanation था, बस अपने project example को थोड़ा और clear करिए।')."
+      ? `- Write natural, friendly Hinglish feedback mixing easy Hindi (Devanagari) and English tech terms in English letters (e.g., 'अच्छा explanation था, बस अपने project example को थोड़ा और clear करिए।').${genderFeedbackRule}`
       : isHindi
-      ? "- Write the feedback strictly in natural, polite Hindi (Devanagari script)."
+      ? `- Write the feedback strictly in natural, polite Hindi (Devanagari script).${genderFeedbackRule}`
       : "- Write natural human feedback in English.";
 
     const messages = [

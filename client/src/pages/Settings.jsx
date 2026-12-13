@@ -69,7 +69,7 @@ function Settings() {
   const [neuralCatalog, setNeuralCatalog] = useState(DEFAULT_NEURAL_VOICES);
   const [sampleText, setSampleText] = useState(
     () =>
-      "Hello, आप कैसे हो? Main aapki help kar sakta hoon. Aaj hum is topic ko detail mein samjhenge."
+      "Hello, आप कैसे हो? Main aapki help kar sakti hoon. Aaj hum is topic ko detail mein samjhenge."
   );
 
   const [testMicText, setTestMicText] = useState("");

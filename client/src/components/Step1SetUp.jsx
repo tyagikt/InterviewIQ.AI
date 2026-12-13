@@ -15,13 +15,22 @@ import { useNavigate } from "react-router-dom";
 import { usePreferences } from "../context/PreferencesContext";
 import {
   createSpeechRecognizer,
+  inferVoiceGender,
   isSpeechRecognitionSupported,
   resolveSpeechInputLang,
 } from "../utils/voiceService";
 
 function Step1SetUp({ onStart }) {
   const navigate = useNavigate();
-  const { language, voiceLanguagePreference, speechInputMode, t } = usePreferences();
+  const {
+    language,
+    voiceLanguagePreference,
+    hinglishNeuralVoice,
+    hindiNeuralVoice,
+    englishNeuralVoice,
+    speechInputMode,
+    t,
+  } = usePreferences();
 
   const [role, setRole] = useState("");
   const [experience, setExperience] = useState("");
@@ -140,11 +149,20 @@ function Step1SetUp({ onStart }) {
     setError("");
     setLoading(true);
     try {
+      const activeVoiceId =
+        interviewLang === "en"
+          ? englishNeuralVoice
+          : interviewLang === "hi"
+          ? hindiNeuralVoice
+          : hinglishNeuralVoice;
+      const interviewerGender = inferVoiceGender(activeVoiceId);
+
       const result = await axios.post("/api/interview/generate-questions", {
         role,
         experience,
         mode,
         language: interviewLang,
+        interviewerGender,
         resumeText,
         resumeUrl,
         resumeStoragePath,
@@ -152,7 +170,7 @@ function Step1SetUp({ onStart }) {
         skills,
       });
 
-      onStart({ ...result.data, language: interviewLang });
+      onStart({ ...result.data, language: interviewLang, interviewerGender });
     } catch (err) {
       setError(err.response?.data?.message || t("setup.startError"));
     } finally {
