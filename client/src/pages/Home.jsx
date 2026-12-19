@@ -24,7 +24,7 @@ import Footer from "../components/Footer";
 import { usePreferences } from "../context/PreferencesContext";
 
 function Home() {
-  const { userData } = useSelector((state) => state.user);
+  const { userData, authLoading } = useSelector((state) => state.user);
   const { t } = usePreferences();
   const [showAuth, setShowAuth] = useState(false);
   const navigate = useNavigate();
@@ -69,7 +69,7 @@ function Home() {
             <div className="flex flex-wrap justify-center gap-4 mt-10">
               <motion.button
                 onClick={() => {
-                  if (!userData) {
+                  if (!userData && !authLoading) {
                     setShowAuth(true);
                     return;
                   }
@@ -84,7 +84,7 @@ function Home() {
 
               <motion.button
                 onClick={() => {
-                  if (!userData) {
+                  if (!userData && !authLoading) {
                     setShowAuth(true);
                     return;
                   }

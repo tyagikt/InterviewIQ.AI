@@ -84,7 +84,7 @@ export const googleAuth = async (req, res) => {
       user,
     });
   } catch (error) {
-    console.error("Google auth error:", error.message);
+    console.error("Google auth error:", error.code || "no-code", error.message);
     if (error.statusCode === 503) {
       return res.status(503).json({ message: error.message });
     }

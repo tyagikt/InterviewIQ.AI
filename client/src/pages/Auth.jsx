@@ -30,11 +30,12 @@ function Auth({ isModel = false }) {
     try {
       const response = await signInWithPopup(auth, provider);
       const firebaseUser = response.user;
-      const idToken = await firebaseUser.getIdToken();
+      const idToken = await firebaseUser.getIdToken(true);
 
       const result = await axios.post(
         "/api/auth/google",
         {
+          idToken,
           name: firebaseUser.displayName,
           email: firebaseUser.email,
           photoURL: firebaseUser.photoURL,

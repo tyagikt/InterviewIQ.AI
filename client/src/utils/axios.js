@@ -13,9 +13,21 @@ const instance = axios.create({
 });
 
 instance.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  const reqUrl = config.url || "";
+  if (reqUrl.includes("/api/auth/google")) {
+    return config;
+  }
+
+  const existingAuth =
+    config.headers?.get?.("Authorization") ||
+    config.headers?.Authorization ||
+    config.headers?.authorization;
+
+  if (!existingAuth) {
+    const token = localStorage.getItem("token");
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
   return config;
 });
